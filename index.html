@@ -167,7 +167,7 @@ footer li{margin:5px 0}
     <li><b>Fundamentals.</b> Revenue, net income and free cash flow are annual figures from SEC filings, matched to calendar years; the table shows fiscal <span class="fy">2025</span> and growth against the year before. Free cash flow is operating cash flow minus capital spending. Banks and insurers report no capital-spending line, so theirs is just operating cash flow and says little. Banks with no total-revenue line use gross interest income. Foreign companies that don't file US annual reports have none. Year-by-year history starts in 2009, when SEC filings became machine-readable; Past P/E and price-to-sales aren't shown, because share counts here are held at today's level. Ranking by today's numbers also builds in hindsight.</li>
     <li><b>Left out.</b> AES, TECH, VAL, DV, HZO, PCRX and TCBI, which have no usable price history on Yahoo right now.</li>
     <li>Source code, data build and licence: <a href="https://github.com/superchessmachine/us-market-sector-explorer">github.com/superchessmachine/us-market-sector-explorer</a>.</li>
-    <li id="asof">Rebuild the data with build.py in the project folder.</li>
+    <li id="asof">The data refreshes automatically every Saturday.</li>
   </ul>
 </footer>
 <script>
@@ -831,7 +831,7 @@ function init() {
   $("ix").value = st.ix; $("rank").value = st.rank; $("grp").value = st.grp; $("log").checked = st.log; $("ex").value = st.ex.join(", "); $("q").value = st.q;
   for (const el of document.querySelectorAll(".fy")) el.textContent = D.fy;
   if (D.check) $("surv").insertAdjacentText("beforeend", ` For scale: rebuilt this way, the S&P 500 rose ${mag(D.check.rebuilt)} from ${fd(ds[0])}, while the real index rose ${mag(D.check.real)}.`);
-  $("asof").textContent = `Prices to the week ending ${fdd(D.asof)}. Rebuild the data with build.py in the project folder.`;
+  $("asof").textContent = `Prices to the week ending ${fdd(D.asof)}. The data refreshes automatically every Saturday.`;
 
   $("ix").onchange = e => { st.ix = e.target.value; render(); };
   $("w").onclick = e => { const b = e.target.closest("[data-w]"); if (b) { st.w = b.dataset.w; render(); } };
