@@ -110,6 +110,9 @@ if miss:
                     yf.download(miss, start="2000-01-01", interval="1d", auto_adjust=False, progress=False)["Close"]], axis=1, sort=True)
 px = px.resample("W-FRI").last().ffill()  # one bar per week (Yahoo dates new listings oddly); pre-listing stays NaN
 dates = [d.strftime("%Y-%m-%d") for d in px.index]
+# split history (monthly bars carry the split ratio), to put old SEC share counts on today's split basis
+spl = pd.concat([yf.download(syms[i:i + 200], start="2000-01-01", interval="1mo", actions=True, auto_adjust=False,
+                             progress=False, threads=True)["Stock Splits"] for i in range(0, len(syms), 200)], axis=1)
 
 # 4. fundamentals by year (SEC frames: one call per tag-year; XBRL starts 2009 big / 2011 small filers)
 YEARS = list(range(2009, FY + 1))
@@ -117,13 +120,13 @@ os.makedirs("data/sec_cache", exist_ok=True)
 NAMES = {}  # cik -> SEC entity name, from the latest year's frames (for the name-match fallback)
 
 
-def frame(tag, y):
-    path = f"data/sec_cache/{tag}_CY{y}.json"
+def frame(tag, y, ns="us-gaap", unit="USD", per=""):
+    path = f"data/sec_cache/{tag}_CY{y}{per}.json"
     if y <= FY - 2 and os.path.exists(path):  # ponytail: years 2+ back don't change; delete data/sec_cache to refetch
         return {int(k): v for k, v in json.load(open(path)).items()}
     for i in range(4):
         try:
-            data = get(f"https://data.sec.gov/api/xbrl/frames/us-gaap/{tag}/USD/CY{y}.json", SEC).json()["data"]
+            data = get(f"https://data.sec.gov/api/xbrl/frames/{ns}/{tag}/{unit}/CY{y}{per}.json", SEC).json()["data"]
             break
         except requests.HTTPError as e:
             if e.response is not None and e.response.status_code == 404:
@@ -133,7 +136,7 @@ def frame(tag, y):
         raise RuntimeError(f"SEC frame {tag} CY{y} failed")
     if y == FY:
         for d in data: NAMES.setdefault(d["cik"], d["entityName"])
-    out = {d["cik"]: d["val"] for d in data}
+    out = {d["cik"]: [d["val"], d["end"]] if per else d["val"] for d in data}  # instants keep their date
     if y <= FY - 2:
         json.dump(out, open(path, "w"))
     return out
@@ -179,10 +182,39 @@ for r in recs:  # SEC id with no filings (e.g. a new holding company): fall back
     if not fin(revS(r["cik"]) + niS(r["cik"])) and len(byname.get(norm(r["n"]), ())) == 1:
         r["cik"] = next(iter(byname[norm(r["n"])])); print("SEC id by name:", r["t"], r["cik"])
 
+# shares outstanding from each year's first-quarter cover page (Feb-May filings); cover pages are never restated,
+# so each count is on the split basis of its own date. XBRL cover data starts in 2010.
+SHY = list(range(2010, FY + 2))
+shF = {y: frame("EntityCommonStockSharesOutstanding", y, "dei", "shares", "Q1I") for y in SHY}
+for y in SHY:  # no cover in Feb-May (odd fiscal years) -> the one from the quarter before
+    for c, v in frame("EntityCommonStockSharesOutstanding", y - 1, "dei", "shares", "Q4I").items():
+        shF[y].setdefault(c, v)
+
+
+def shares_hist(c, col, now):
+    if col not in spl or spl[col].isna().all():
+        return None  # no split history from Yahoo: old counts can't be trusted
+    ev = [(d, v) for d, v in spl[col].items() if v and v != 1]
+    a = []
+    for y in SHY:
+        val, end = shF[y].get(c, (None, None))
+        a.append(val * np.prod([v for d, v in ev if d > pd.Timestamp(end)]) if val else np.nan)
+    last = next((x for x in reversed(a) if np.isfinite(x)), np.nan)
+    if not np.isfinite(last):
+        return None  # e.g. several share classes, which cover pages tag by class
+    r = last / now if now else np.nan
+    # ponytail: 0.3-3.3x of today's count passes (mergers, spin-offs); farther off means a missed split or wrong SEC id
+    if not 0.3 < r < 3.3:
+        return None
+    if not 0.6 < r < 1.67:
+        print(f"  share count moved since last cover: {col} {r:.2f}x")
+    return a
+
+
 # 5. assemble -------------------------------------------------------------------
 sig = lambda x, d=5: None if x is None or not np.isfinite(x) else float(f"{x:.{d}g}")
 # ponytail: prices at 4 sig figs keep the 26y file ~10 MB; chain-linked ratios telescope, so rounding doesn't compound
-out, dropped = [], []
+out, dropped, noSh = [], [], []
 for r in recs:
     col = ysym(r["t"])
     if col not in px or px[col].notna().sum() < 4:
@@ -192,16 +224,20 @@ for r in recs:
         print("price mismatch, market value zeroed:", r["t"], p[np.isfinite(p)][-1], r["last"])
         r["sh"] = 0.0
     c = r["cik"]
+    sy = shares_hist(c, col, r["sh"])
+    if sy is None: noSh.append(r["t"])
     oc, cp = ocfS(c), capS(c)
     # ponytail: no capex tag -> treated as 0 (mostly banks/insurers, where FCF means little anyway)
     fh = [o - (x if np.isfinite(x) else 0) for o, x in zip(oc, cp)]
     m4 = lambda xs: [sig(x / 1e6, 4) for x in xs]  # $M
     out.append(dict(t=r["t"], a=r["a"], n=r["n"], s=r["s"], u=r["u"], ix=r["ix"],
                     sh=sig(r["sh"] / 1e6),                       # shares, millions
+                    sy=sy and [sig(x / 1e6, 4) for x in sy],      # past shares, millions, from SY0
                     rh=m4(revS(c)), nh=m4(niS(c)), fh=m4(fh), oc=sig(oc[-1] / 1e6),  # yearly revenue, net income, FCF
                     p=[sig(x, 4) for x in p]))
 print("dropped (no Yahoo prices):", dropped)
-meta = dict(dates=dates, fy=FY, y0=YEARS[0], asof=dates[-1],
+print(len(noSh), "without usable past share counts (page holds today's count):", noSh[:40])
+meta = dict(dates=dates, fy=FY, y0=YEARS[0], sy0=SHY[0], asof=dates[-1],
             bench={k: [sig(x) for x in px[v].to_numpy()] for k, v in BENCH.items()})
 
 # 6. self-check: rebuilt cap-weighted S&P 500 should track the real one week to week
@@ -218,5 +254,6 @@ with open("data.json", "w") as f:
     f.write("[\n" + ",\n".join(json.dumps(x, separators=(",", ":")) for x in [meta] + out) + "\n]\n")
 print(f"wrote {len(out)} companies x {len(dates)} weeks; with FY{FY} revenue: {sum(o['rh'][-1] is not None for o in out)}, FCF: {sum(o['fh'][-1] is not None for o in out)}")
 for o in out:
-    if o["t"] in ("AAPL", "XOM", "JPM"):
+    if o["t"] in ("AAPL", "NVDA", "XOM", "JPM"):
+        print(o["t"], "shares M by year from", SHY[0], o["sy"])
         print(o["t"], "revenue $B by year:", [None if v is None else round(v / 1e3) for v in o["rh"]], "FCF:", [None if v is None else round(v / 1e3) for v in o["fh"]][-4:])
