@@ -20,7 +20,7 @@ Everything runs in the browser from one `index.html` and one `data.json`. There 
 
 ## Caveats (read these)
 
-- **Survivor bias.** Each index is rebuilt from *today's* members, so it flatters the past. The rebuilt S&P 500 is up about 570% since 2000, against about 400% for the real one. The official index is drawn as a dashed line for comparison. Fixing this needs point-in-time membership data such as CRSP, which isn't free.
+- **Survivor bias.** Rebuilt from *today's* members, an index flatters the past. The S&P 500 rebuilt that way is up about 570% since 2000, against about 400% for the real one. For the S&P 500 you can instead pick the **actual members at each date**, or **one year's members** followed forward, including those that later left. That brings the rebuilt S&P 500 to about +411% against the real +406%. Companies that were bought out or went bankrupt still have no free price data, about half of the 2000 members and a tenth of the 2020 ones. The page lists them, and matches a past member to a price history only when the company name agrees, because tickers get reused. Other indexes use today's members only.
 - **Look-ahead bias.** "Top X by Y" can rank as of today, which uses hindsight. It can also rank as of the chart's start or any January since 2000, using only what was known then: that week's price, the prior year's SEC accounts, and that year's share count from SEC cover pages. Accounts start in 2009 and share counts in 2010, so earlier dates borrow the first available year, and the page says so.
 - **Fixed share counts.** Share counts are held at today's level, so cap weights ignore past buybacks and issuance. Past P/E is not shown for the same reason.
 - **Price only.** Prices are split-adjusted but exclude dividends.
@@ -31,6 +31,8 @@ Everything runs in the browser from one `index.html` and one `data.json`. There 
 | Data | Source | Terms |
 |---|---|---|
 | Index members, GICS labels | Wikipedia lists of S&P 500/400/600 and Nasdaq-100 companies | CC BY-SA 4.0 |
+| S&P 500 membership since 1996 | [fja05680/sp500](https://github.com/fja05680/sp500) | MIT |
+| Past members' names, industries, exit reasons | Yearly snapshots of Wikipedia's S&P 500 list and its change log | CC BY-SA 4.0 |
 | Market cap, last price | Nasdaq stock screener API | public endpoint |
 | Weekly closes since 2000 | Yahoo Finance via [yfinance](https://github.com/ranaroussi/yfinance) | Yahoo's terms; personal and research use |
 | Revenue, net income, cash flow, capex | SEC EDGAR XBRL frames API | public domain |

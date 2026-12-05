@@ -113,6 +113,7 @@ footer li{margin:5px 0}
 <section class="ctl" aria-label="Controls">
   <div><label for="ix">Index</label><select id="ix">
     <option value="5">S&amp;P 500</option><option value="1">S&amp;P 1500 (500 + 400 + 600)</option><option value="N">Nasdaq-100</option><option value="D">Dow Jones 30</option><option value="4">S&amp;P MidCap 400</option><option value="6">S&amp;P SmallCap 600</option></select></div>
+  <div><label for="mem">Members</label><select id="mem"></select></div>
   <div><span class="lbl">Weighting</span><div class="seg" id="w"><button data-w="cap">Market cap</button><button data-w="eq">Equal</button><button data-w="px">Price</button></div></div>
   <div><span class="lbl">Period</span><div class="seg" id="pre"><button data-y="1">1Y</button><button data-y="5">5Y</button><button data-y="10">10Y</button><button data-y="20">20Y</button><button data-y="99">2000–</button></div></div>
   <div class="two"><div><label for="a">From</label><input type="date" id="a"></div><div><label for="b">To</label><input type="date" id="b"></div></div>
@@ -163,9 +164,10 @@ footer li{margin:5px 0}
     <li><b>Members and industries.</b> Today's members of each index, from Wikipedia's S&amp;P 500, 400 and 600 lists, the Nasdaq-100 list and the Dow 30. Industries are GICS sub-industries, the narrowest level of the standard S&amp;P/MSCI classification. A few labels are corrected by hand: foreign Nasdaq-100 members are given their nearest GICS industry, and a sub-industry that Wikipedia files under two sectors goes to the sector most of its companies are in.</li>
     <li><b>Prices.</b> Yahoo Finance weekly closes since January 2000, adjusted for splits but not dividends, so every return here is a price return, as the official index levels are.</li>
     <li><b>Market value.</b> Today's share count (Nasdaq) times each week's price. In the charts, share counts are held fixed back in time, so buybacks and new issues are ignored, and values are not float-adjusted the way S&amp;P's are. Ranking as of a past date does use past share counts: the one on each company's SEC cover page in early that year, adjusted for later splits. Those start in 2010, so earlier dates use the 2010 count; companies with several share classes, about one in eleven, use today's count.</li>
-    <li id="surv"><b>Survivor bias, the big one.</b> Each index is rebuilt from today's members, so companies that shrank, failed or were taken over are missing, and newer companies only enter once they list. That makes the past look better than it was. Long-run gaps between industries point the right way but overstate the winners.</li>
+    <li id="surv"><b>Survivor bias, the big one.</b> Rebuilt from today's members, an index leaves out companies that shrank, failed or were taken over, which makes the past look better than it was. For the S&amp;P 500, the Members choice fixes part of this: "actual members at each date" uses the real membership over time (from the open <a href="https://github.com/fja05680/sp500">fja05680/sp500</a> list), and a year's members follows that year's 500 wherever they went. What it can't fix is price data. Free sources only have prices for companies that still trade, so most takeovers and bankruptcies (Lehman, Enron, Wachovia, Celgene and so on) stay missing: about half of the members in 2000, a third in 2010 and a tenth in 2020. Matching a past member to a price history also requires the company name to match, because tickers get reused. The other indexes use today's members only, as no free membership history exists for them.</li>
+    <li id="missli"><details><summary id="misssum"></summary><p class="note" id="misslist"></p></details></li>
     <li><b>Fundamentals.</b> Revenue, net income and free cash flow are annual figures from SEC filings, matched to calendar years; the table shows fiscal <span class="fy">2025</span> and growth against the year before. Free cash flow is operating cash flow minus capital spending. Banks and insurers report no capital-spending line, so theirs is just operating cash flow and says little. Banks with no total-revenue line use gross interest income. Foreign companies that don't file US annual reports have none. Year-by-year history starts in 2009, when SEC filings became machine-readable; Past P/E and price-to-sales aren't shown in the cards, because share counts there are held at today's level.</li>
-    <li><b>Ranking without hindsight.</b> "Top X by Y as of" a date ranks each company on what was known then: that week's price, the previous year's accounts and that year's share count. Companies not yet trading are left out. A January date uses the prior year's accounts a month or two before most are filed. Ranking as of today uses today's figures, which builds in hindsight. Neither fixes survivor bias, since the pool is still today's members.</li>
+    <li><b>Ranking without hindsight.</b> "Top X by Y as of" a date ranks each company on what was known then: that week's price, the previous year's accounts and that year's share count. Companies not yet trading are left out. A January date uses the prior year's accounts a month or two before most are filed. Ranking as of today uses today's figures, which builds in hindsight. On its own this doesn't fix survivor bias; for the S&amp;P 500, set Members to the actual members at each date as well.</li>
     <li><b>Left out.</b> AES, TECH, VAL, DV, HZO, PCRX and TCBI, which have no usable price history on Yahoo right now.</li>
     <li>Source code, data build and licence: <a href="https://github.com/superchessmachine/us-market-sector-explorer">github.com/superchessmachine/us-market-sector-explorer</a>.</li>
     <li id="asof">The data refreshes automatically every Saturday.</li>
@@ -374,7 +376,7 @@ const DESC = {
 "Renewable Electricity":"Wind, solar and geothermal power producers.",
 "Water Utilities":"Water and wastewater utilities."};
 let D, S, TK, AL, R = null, pend = 0, timer = 0, br = null, drag = null, lastRow = null, lastCell = null;
-const st = {ix:"5",w:"cap",a:"",b:"",rank:"mc",topn:31,grp:"u",when:"start",ex:[],off:[],shut:[],log:true,scope:"sel",q:"",sort:"mc",dir:-1,more:false,bk:[],hide:[]};
+const st = {ix:"5",w:"cap",a:"",b:"",rank:"mc",topn:31,grp:"u",when:"start",mem:"pit",ex:[],off:[],shut:[],log:true,scope:"sel",q:"",sort:"mc",dir:-1,more:false,bk:[],hide:[]};
 try { Object.assign(st, JSON.parse(localStorage.getItem("mx2") || "{}")); } catch (e) {}
 const save = () => { try { localStorage.setItem("mx2", JSON.stringify(st)); } catch (e) {} };
 const schedule = () => { if (!pend) { pend = 1; requestAnimationFrame(() => { pend = 0; render(); }); } };
@@ -397,6 +399,8 @@ async function load() {
     let last = NaN;
     for (let i = 0; i < P.length; i++) { const v = s.p[i]; P[i] = v == null ? NaN : v; if (v > 0) last = v; }
     s.P = P; delete s.p;
+    s.M = null;  // S&P 500 membership by week
+    if (s.m) { s.M = new Uint8Array(P.length); for (const [a, b] of s.m) s.M.fill(1, a, b); }
     s.mc = s.sh * last;
     for (const k of ["rh", "nh", "fh", "sy"]) s[k] = (s[k] || []).map(v => v ?? NaN);
     const L = s.rh.length - 1;
@@ -443,6 +447,11 @@ function rankVal(s, k, at) {
 }
 const rankName = at => st.rank === "ret" && at ? "return over the prior year" : RANK[st.rank][0];
 
+// Membership history exists for the S&P 500 only; other indexes always use today's members.
+const memMode = () => st.ix !== "5" || st.mem === "now" ? "now" : st.mem === "pit" ? "pit" : "seed";
+const memName = () => R.mode === "seed" ? `${IDX[st.ix]} (${fd(D.dates[R.seed])} members)` : R.mode === "now" && st.ix === "5" ? `${IDX[st.ix]} (today's members)` : IDX[st.ix];
+const wholeName = () => R.mode === "pit" ? "Whole index, actual members" : R.mode === "seed" ? `Whole index, ${fd(D.dates[R.seed])} members` : "Whole index, today's members";
+
 function compute() {
   const ds = D.dates, N = ds.length, a = st.a || ds[0], b = st.b || ds[N-1];
   let i0 = ds.findIndex(d => d >= a); if (i0 < 0) i0 = 0;
@@ -450,18 +459,23 @@ function compute() {
   if (i1 - i0 < 4) i0 = Math.max(0, i1 - 4);
   const n = i1 - i0 + 1, off = new Set(st.off), ex = new Set(st.ex);
   const isEx = s => ex.has(s.t) || s.a.some(x => ex.has(x));
-  const U = S.filter(s => st.ix === "1" ? /[456]/.test(s.ix) : s.ix.includes(st.ix));
+  // Who is in: today's members, the members at each date (S&P 500), or one year's members followed forward.
+  const mode = memMode(), seed = mode === "seed" ? Math.max(0, ds.findIndex(d => d >= st.mem)) : -1;
+  const U = mode === "now" ? S.filter(s => st.ix === "1" ? /[456]/.test(s.ix) : s.ix.includes(st.ix))
+    : mode === "pit" ? S.filter(s => s.M && s.M.subarray(i0, i1 + 1).includes(1)) : S.filter(s => s.M && s.M[seed]);
+  const live = mode === "pit" ? (s, t) => s.M[t] === 1 : () => true;
+  const miss = mode === "now" ? [] : D.miss.filter(x => x.m.some(([a, b]) => mode === "pit" ? a <= i1 && b > i0 : a <= seed && b > seed));
   for (const s of U) {
     let f = NaN;
     for (let t = i0; t <= i1; t++) if (s.P[t] > 0) { f = s.P[t]; break; }
     s.ret = s.P[i1] / f - 1;
-    s.capEnd = s.sh * s.P[i1] || 0;
+    s.capEnd = live(s, i1) ? s.sh * s.P[i1] || 0 : 0;
   }
   const elig = U.filter(s => !isEx(s));
   let pass = new Set(elig);
-  const at = when(i0);
+  const at = when(i0), atD = at ? at.d : i1;
   if (st.topn <= 30) {
-    const dir = RANK[st.rank][1], g = new Map(), val = new Map(elig.map(s => [s, rankVal(s, st.rank, at)]));
+    const dir = RANK[st.rank][1], g = new Map(), val = new Map(elig.map(s => [s, live(s, atD) ? rankVal(s, st.rank, at) : NaN]));
     const v = s => ok(val.get(s)) ? val.get(s) : NaN;
     for (const s of elig) { const k = st.grp === "u" ? s.u : st.grp === "s" ? s.s : ""; if (!g.has(k)) g.set(k, []); g.get(k).push(s); }
     pass = new Set();
@@ -482,10 +496,10 @@ function compute() {
     const P = s.P, sh = s.sh;
     for (let k = 0; k < n; k++) {
       const p = P[i0+k];
-      if (p > 0) { capA[k] += sh * p; if (inSel) capS[k] += sh * p; }
+      if (p > 0 && live(s, i0+k)) { capA[k] += sh * p; if (inSel) capS[k] += sh * p; }
       if (!k) continue;
       const q = P[i0+k-1];
-      if (!(p > 0 && q > 0)) continue;
+      if (!(p > 0 && q > 0) || !live(s, i0+k-1)) continue;  // a member at the start of the week earns that week
       let x, y;
       if (st.w === "cap") { x = sh * p; y = sh * q; } else if (st.w === "eq") { x = p / q; y = 1; } else { x = p; y = q; }
       for (const [nu, de] of tg) { nu[k] += x; de[k] += y; }
@@ -508,7 +522,7 @@ function compute() {
     }
     return {...b, mem, L: mem.length ? lvl(nu, de) : null};
   });
-  return {i0, i1, n, U, sel, ind, sec, isEx, offL, wS, bk: bks, at,
+  return {i0, i1, n, U, sel, ind, sec, isEx, offL, wS, bk: bks, at, mode, seed, miss,
     whole: lvl(nuA, deA),
     selL: sel.length ? lvl(...A.sel) : null,
     restL: sel.length && sel.length < U.length ? lvl(...A.rest) : null,
@@ -536,7 +550,7 @@ function describe(name) {
 }
 
 function heads() {
-  const name = IDX[st.ix], n = R.n, ds = D.dates, d0 = ds[R.i0], d1 = ds[R.i1];
+  const name = memName(), n = R.n, ds = D.dates, d0 = ds[R.i0], d1 = ds[R.i1];
   const end = L => L ? L[n-1] / 100 - 1 : NaN, all = R.sel.length === R.U.length;
   const rW = end(R.whole), rS = all ? rW : end(R.selL), rR = end(R.restL), rO = end(R.offL);
   const per = R.i1 === ds.length - 1 ? `since ${fd(d0)}` : `from ${fd(d0)} to ${fd(d1)}`;
@@ -544,14 +558,18 @@ function heads() {
   $("head").textContent = !R.sel.length ? (st.topn <= 30 ? "No company has that figure at that date: pick a later date or another measure" : "Nothing selected yet: tick some industries") :
     all ? `${what} ${rW >= 0 ? "rose" : "fell"} ${mag(rW)} ${per}` :
     `${what} ${rS >= 0 ? "rose" : "fell"} ${mag(rS)} ${per}, against ${pct(rW)} for the whole index`;
-  $("sub").textContent = `${WT[st.w]}. Rebuilt from the ${R.U.length} companies in the ${name} today, which flatters the past.` +
-    (ok(rO) ? ` The official ${name} moved ${pct(rO)} over the same span (dashed line).` : "") +
+  const nEx = R.U.filter(s => !s.ix.includes("5")).length, nMiss = R.miss.length, base = IDX[st.ix];
+  $("sub").textContent = `${WT[st.w]}. ` + (
+    R.mode === "pit" ? `Rebuilt from the companies actually in the ${base} at each date, ${R.U.length} with prices, ${nEx} of which have since left. ${nMiss} more were members in this span but have no free price history, mostly takeovers and bankruptcies (listed at the bottom), so the past still looks somewhat better than it was.`
+    : R.mode === "seed" ? `Follows the companies in the ${base} in ${fd(ds[R.seed])} wherever they went, ${R.U.length} with prices, ${nEx} of which later left. ${nMiss} more have no free price history, mostly takeovers and bankruptcies (listed at the bottom).`
+    : `Rebuilt from the ${R.U.length} companies in the ${base} today, which flatters the past.${st.ix === "5" ? " Switch Members to the actual members at each date to include companies that left." : ""}`) +
+    (ok(rO) ? ` The official ${base} moved ${pct(rO)} over the same span (dashed line).` : "") +
     (st.topn <= 30 && R.at && FUND.has(st.rank) && R.at.y - 1 < D.y0 ? ` Company accounts start in ${D.y0}, so ${D.y0} figures stand in for ${R.at.y - 1}, which uses hindsight.` : "") +
     (st.topn <= 30 && !R.at ? " Ranking on today's figures uses hindsight; rank as of the chart's start for a fair test." : "");
   const K = (c, l, v, s) => `<div class="kpi"><span>${c ? `<i style="border-color:${c}"></i>` : ""}${l}</span><b>${v}</b><span>${s}</span></div>`;
   $("kpis").innerHTML = [
     K("var(--sel)", "Your selection", R.sel.length ? pct(rS) : "–", `${R.sel.length} companies`),
-    K("var(--all)", "Whole index", pct(rW), `today's ${R.U.length} members`),
+    K("var(--all)", "Whole index", pct(rW), R.mode === "pit" ? `actual members, ${R.U.length} with prices` : R.mode === "seed" ? `${fd(ds[R.seed])}'s ${R.U.length} members with prices` : `today's ${R.U.length} members`),
     K("var(--rest)", "Everything else", all ? "–" : pct(rR), `${R.U.length - R.sel.length} companies`),
     K("", "Selection's share of value", shr(R.wS[n-1]), `was ${shr(R.wS[0])} in ${fd(d0)}`)].join("");
 }
@@ -787,9 +805,9 @@ function drawMain() {
   if (!R) return;
   const all = R.sel.length === R.U.length, L = [];
   if (R.offL) L.push({id: "off", a: R.offL, c: "var(--off)", w: 1.5, d: "5 4", nm: "Official index", short: "Official"});
-  if (!all && R.selL) L.push({id: "all", a: R.whole, c: "var(--all)", w: 1.5, nm: "Whole index, today's members", short: "Whole"});
+  if (!all && R.selL) L.push({id: "all", a: R.whole, c: "var(--all)", w: 1.5, nm: wholeName(), short: "Whole"});
   if (R.restL) L.push({id: "rest", a: R.restL, c: "var(--rest)", w: 1.5, nm: "Everything else", short: "Rest"});
-  if (all) L.push({id: "sel", a: R.whole, c: "var(--sel)", w: 2.5, nm: "Whole index, today's members", short: "Whole"});
+  if (all) L.push({id: "sel", a: R.whole, c: "var(--sel)", w: 2.5, nm: wholeName(), short: "Whole"});
   else if (R.selL) L.push({id: "sel", a: R.selL, c: "var(--sel)", w: 2.5, nm: "Your selection", short: "Selection"});
   for (const b of R.bk) if (b.L) L.push({id: "b:" + b.name, a: b.L, c: b.c, w: 2, nm: b.name, short: b.name.length > 13 ? b.name.slice(0, 12) + "…" : b.name});
   const hide = new Set(st.hide), shown = L.filter(l => !hide.has(l.id));
@@ -817,7 +835,7 @@ function table() {
   rows = rows.slice().sort((p, r) => { const x = p[k], y = r[k]; if (typeof x === "string") return dir * x.localeCompare(y); const a = !ok(x), b = !ok(y); return a || b ? a - b : dir * (x - y); });
   $("th").innerHTML = `<th>In</th>` + COLS.map(([c, l, nm]) => `<th class="${nm ? "num" : ""}"><button data-sort="${c}">${c === "rev" ? l + " FY" + D.fy : l}${st.sort === c ? (st.dir < 0 ? " ▾" : " ▴") : ""}</button></th>`).join("");
   $("tb").innerHTML = (st.more ? rows : rows.slice(0, 60)).map(s => `<tr class="${s.inSel ? "" : "out"}" data-t="${esc(s.t)}"><td style="white-space:nowrap"><input type="checkbox" data-x="${esc(s.t)}" ${R.isEx(s) ? "" : "checked"} aria-label="Include ${esc(s.t)}"><button class="plus" data-add="${esc(s.t)}" aria-label="Add ${esc(s.t)} to the basket ticker box" title="Add to basket">+</button></td>` +
-    COLS.map(([c, , nm]) => nm ? `<td class="num" data-k="${c}">${FMT[c](s[c])}</td>` : `<td${c === "t" ? ' class="tk"' : ""}>${esc(s[c])}</td>`).join("") + `</tr>`).join("") ||
+    COLS.map(([c, , nm]) => nm ? `<td class="num" data-k="${c}">${FMT[c](s[c])}</td>` : `<td${c === "t" ? ' class="tk"' : ""}>${esc(s[c])}${c === "n" && st.ix === "5" && R.mode !== "now" && !s.ix.includes("5") ? ` <span class="note">left the index ${s.m ? D.dates[Math.min(D.dates.length - 1, s.m[s.m.length - 1][1])].slice(0, 4) : ""}</span>` : ""}</td>`).join("") + `</tr>`).join("") ||
     `<tr><td colspan="${COLS.length + 1}">No companies match.</td></tr>`;
   $("more").hidden = rows.length <= 60;
   $("more").textContent = st.more ? "Show the first 60" : `Show all ${rows.length}`;
@@ -848,6 +866,12 @@ function render() {
   for (const b of $("w").children) b.setAttribute("aria-pressed", String(b.dataset.w === st.w));
   if (document.activeElement !== $("topk")) $("topk").value = st.topn > 30 ? "" : st.topn;
   $("topn").value = st.topn;
+  $("mem").disabled = st.ix !== "5";
+  $("mem").title = st.ix !== "5" ? "Membership history is only available for the S&P 500" : "";
+  $("mem").value = st.ix !== "5" ? "now" : st.mem;
+  $("missli").hidden = !R.miss.length;
+  $("misssum").textContent = `${R.miss.length} members in this view have no free price history`;
+  $("misslist").textContent = R.miss.map(x => `${x.n}${x.n !== x.t ? ` (${x.t})` : ""}, left ${D.dates[Math.min(D.dates.length - 1, x.m[0][1])].slice(0, 7)}${x.why ? `: ${x.why.replace(/\.$/, "")}` : ""}`).join("; ") + ".";
   $("rank").querySelector('[value="ret"]').textContent = R.at ? "return over the prior year" : RANK.ret[0];
   $("h-main").textContent = `Index level, ${fd(ds[R.i0])} = 100`;
   heads(); tree(); drawMain(); drawW(); table(); baskets();
@@ -861,6 +885,8 @@ function init() {
   $("when").innerHTML = `<option value="start">chart start</option><option value="now">today</option>` +
     Array.from({length: Y1 - +ds[0].slice(0, 4) + 1}, (_, i) => `<option value="${Y1 - i}">Jan ${Y1 - i}</option>`).join("");
   $("when").value = st.when;
+  $("mem").innerHTML = `<option value="pit">actual members at each date</option><option value="now">today's members</option>` +
+    Array.from({length: Y1 - +ds[0].slice(0, 4) + 1}, (_, i) => `<option value="${Y1 - i}">members in Jan ${Y1 - i}</option>`).join("");
   $("ix").value = st.ix; $("rank").value = st.rank; $("grp").value = st.grp; $("log").checked = st.log; $("ex").value = st.ex.join(", "); $("q").value = st.q;
   for (const el of document.querySelectorAll(".fy")) el.textContent = D.fy;
   if (D.check) $("surv").insertAdjacentText("beforeend", ` For scale: rebuilt this way, the S&P 500 rose ${mag(D.check.rebuilt)} from ${fd(ds[0])}, while the real index rose ${mag(D.check.real)}.`);
@@ -878,6 +904,7 @@ function init() {
   $("rank").onchange = e => { st.rank = e.target.value; if (st.topn > 30) st.topn = 5; render(); };
   $("grp").onchange = e => { st.grp = e.target.value; render(); };
   $("when").onchange = e => { st.when = e.target.value; render(); };
+  $("mem").onchange = e => { st.mem = e.target.value; render(); };
   $("topn").oninput = e => { st.topn = +e.target.value; schedule(); };
   $("topk").oninput = e => { const v = parseInt(e.target.value, 10); st.topn = v >= 1 ? Math.min(30, v) : 31; schedule(); };
   $("leg").onclick = e => { const b = e.target.closest("[data-lid]"); if (!b) return; const id = b.dataset.lid; st.hide = st.hide.includes(id) ? st.hide.filter(x => x !== id) : [...st.hide, id]; save(); drawMain(); };

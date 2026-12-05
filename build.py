@@ -36,6 +36,7 @@ def cell(v):
     return v[0] if isinstance(v, tuple) else v
 
 
+norm = lambda n: re.sub(r"[^a-z]", "", re.sub(r"\b(inc|incorporated|corp|corporation|co|company|holdings?|group|plc|ltd|the|class [a-z])\b", "", str(n).lower()))
 stem = lambda name: re.sub(r"\s*\(?(Class|Series) [A-Z]\)?.*$", "", str(name)).strip().lower()
 
 # 1. members ------------------------------------------------------------------
@@ -96,6 +97,75 @@ for key, ts in comp.items():
                      sh=mc / last if mc and last else 0.0, last=last))
 print(len(recs), "companies;", sum(not r["sh"] for r in recs), "without market value")
 
+# 2b. S&P 500 members since 2000, including those that left -----------------------------------
+# Who was in when: github.com/fja05680/sp500 (MIT). Names, industries and SEC ids of past members:
+# Wikipedia's list as it stood each January (CC BY-SA), plus its change log (last kept on the page in Dec 2025).
+WAPI, WUA = "https://en.wikipedia.org/w/api.php", {"User-Agent": "market-explorer research script (github.com/superchessmachine/us-market-sector-explorer)"}
+os.makedirs("data/wiki_cache", exist_ok=True)
+
+
+def snapshot(day):  # the page as of `day`, every table on it; cached, since old versions never change
+    path = f"data/wiki_cache/sp500_{day}.html"
+    if not os.path.exists(path):
+        q = lambda **p: get(WAPI + "?" + "&".join(f"{k}={v}" for k, v in dict(format="json", formatversion=2, **p).items()), WUA).json()
+        rid = q(action="query", prop="revisions", titles="List_of_S%26P_500_companies", rvlimit=1, rvstart=day + "T00:00:00Z",
+                rvdir="older", rvprop="ids")["query"]["pages"][0]["revisions"][0]["revid"]
+        open(path, "w").write(q(action="parse", oldid=rid, prop="text")["parse"]["text"]); time.sleep(1)
+    return pd.read_html(path, flavor="lxml")
+
+
+col = lambda t, *keys: next((c for c in t.columns if any(k in " ".join(map(str, c if isinstance(c, tuple) else [c])) for k in keys)), None)
+past = {}  # (ticker, year) -> name, sector, sub-industry, CIK as listed that January
+for y in range(2009, int(time.strftime("%Y")) + 1):
+    t = snapshot(f"{y}-01-01")[0]
+    ct, cn, cs, cu, cc = col(t, "Symbol", "Ticker"), col(t, "Security", "Company"), col(t, "GICS Sector"), col(t, "Sub"), col(t, "CIK")
+    for _, r in t.iterrows():
+        c = pd.to_numeric(r[cc], errors="coerce") if cc else np.nan
+        past[(str(r[ct]).strip(), y)] = dict(n=r[cn], s=r[cs], u=r[cu] if cu else None, cik=int(c) if c == c else None)
+log = next(t for t in snapshot("2026-01-01") if col(t, "Reason"))
+log.columns = ["date", "add_t", "add_n", "rem_t", "rem_n", "why"]
+log["d"] = pd.to_datetime(log["date"], errors="coerce")
+iv = pd.read_csv(io.StringIO(get("https://raw.githubusercontent.com/fja05680/sp500/master/sp500_ticker_start_end.csv").text))
+iv = iv[iv.end_date.isna() | (iv.end_date >= "2000-01-01")]
+byT = {t: r for r in recs for t in [r["t"]] + r["a"]}
+byC = {r["cik"]: r for r in recs if r["cik"]}
+byN = {}
+for r in recs:
+    byN.setdefault(norm(r["n"]), []).append(r)
+STOP = {"inc", "incorporated", "corp", "corporation", "co", "company", "companies", "holdings", "holding", "group", "plc", "ltd",
+        "the", "class", "a", "b", "and", "of", "international", "intl", "new"}
+tok = lambda n: [w for w in re.sub(r"[^a-z0-9]+", " ", str(n).lower()).split() if w not in STOP]
+same = lambda x, y: bool(tok(x)) and bool(tok(y)) and tok(x)[0] == tok(y)[0]  # ponytail: first-word match; catches reused tickers
+gone_spans = []  # (start, end, who) for past members with no price history we can trust
+for _, x in iv.iterrows():
+    t, a, b = x.ticker, x.start_date, x.end_date if isinstance(x.end_date, str) else None
+    ys = range(max(int(a[:4]) + 1, 2009), int((b or "2100")[:4]) + 1)  # Januaries inside the membership
+    info = next((past[(t, y)] for y in reversed(ys) if (t, y) in past), {})
+    gone = log[(log.rem_t.fillna("").astype(str).map(lambda r: bool(r) and t.startswith(r))) & ((log.d - pd.Timestamp(b or "2100")).abs() <= pd.Timedelta(days=12))] if b else log[:0]
+    if b and not len(gone):  # ticker changed before it left (e.g. YHOO -> AABA): the only removal logged that week
+        g2 = log[(log.d - pd.Timestamp(b)).abs() <= pd.Timedelta(days=4)]
+        gone = g2 if len(g2) == 1 and str(g2.rem_t.iloc[0]) != "nan" else gone
+    name = info.get("n") or (gone.rem_n.iloc[0] if len(gone) else None)
+    why = re.sub(r"\[\d+\]", "", str(gone.why.iloc[0])) if len(gone) else ""
+    who = dict(t=t, n=name or t, s=info.get("s") or "", why=why)
+    r = byC.get(info.get("cik")) if info.get("cik") else None
+    if r is None and t in byT and (b is None or not name or same(name, byT[t]["n"])):
+        r = byT[t]  # same ticker, and either still a member, or the same company by name, or no name to check (90% price test below)
+    if r is None and name and len(byN.get(norm(name), [])) == 1:
+        r = byN[norm(name)][0]  # renamed ticker, same company name
+    if r is None and name and t in scr and same(name, scr[t]["name"]):  # left the index but still listed under its ticker
+        mc, last = num(scr[t].get("marketCap", "0")), num(scr[t].get("lastsale", "0"))
+        sec = info.get("s") or "Unclassified"
+        r = dict(t=t, a=[], n=name, s=sec, u=info.get("u") or f"{sec}, industry not recorded", cik=info.get("cik"), ix="",
+                 sh=mc / last if mc and last else 0.0, last=last, ex=True, why=why)
+        recs.append(r); byT[t] = r
+    if r is None:
+        gone_spans.append((a, b, who)); continue
+    r.setdefault("iv", []).append((a, b, who))
+print(sum(bool(r.get("ex")) for r in recs), "former S&P 500 members still listed;", len(gone_spans), "spans with no trusted prices;",
+      sum("5" in r["ix"] and not r.get("iv") for r in recs), "current members without history:",
+      [r["t"] for r in recs if "5" in r["ix"] and not r.get("iv")])
+
 # 3. weekly prices -------------------------------------------------------------
 ysym = lambda t: t.replace(".", "-")
 syms = [ysym(r["t"]) for r in recs] + list(BENCH.values())
@@ -104,7 +174,8 @@ for i in range(0, len(syms), 200):
     px.append(yf.download(syms[i:i + 200], start="2000-01-01", interval="1wk", auto_adjust=False,
                           progress=False, threads=True)["Close"])
 px = pd.concat(px, axis=1, sort=True)
-miss = [x for x in syms if x not in px or px[x].isna().all()]  # yfinance's 1wk mode chokes on some dividend dates
+exT = {ysym(r["t"]) for r in recs if r.get("ex")}  # former members: most are delisted, no point retrying
+miss = [x for x in syms if (x not in px or px[x].isna().all()) and x not in exT]  # yfinance's 1wk mode chokes on some dividend dates
 if miss:
     px = pd.concat([px.drop(columns=[m for m in miss if m in px]),
                     yf.download(miss, start="2000-01-01", interval="1d", auto_adjust=False, progress=False)["Close"]], axis=1, sort=True)
@@ -160,7 +231,7 @@ def cik_for(t):  # SEC entity search, exact "(TICKER)" match
 
 
 for r in recs:
-    if not r["cik"]:
+    if not r["cik"] and not (r.get("ex") and (ysym(r["t"]) not in px or px[ysym(r["t"])].isna().all())):
         r["cik"] = cik_for(r["t"]); time.sleep(0.15)
 print("companies still without SEC id:", [r["t"] for r in recs if not r["cik"]])
 
@@ -173,7 +244,6 @@ niS = series(["NetIncomeLoss", "ProfitLoss"])
 ocfS = series(["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"])
 capS = series(["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets", "PaymentsForCapitalImprovements",
                "PaymentsToAcquireOilAndGasPropertyAndEquipment", "PaymentsToAcquireRealEstate"])
-norm = lambda n: re.sub(r"[^a-z]", "", re.sub(r"\b(inc|incorporated|corp|corporation|co|company|holdings?|group|plc|ltd|the|class [a-z])\b", "", str(n).lower()))
 byname = {}
 for c, nm in NAMES.items():
     byname.setdefault(norm(nm), set()).add(c)
@@ -202,7 +272,7 @@ def shares_hist(c, col, now):
     last = next((x for x in reversed(a) if np.isfinite(x)), np.nan)
     if not np.isfinite(last):
         return None  # e.g. several share classes, which cover pages tag by class
-    r = last / now if now else np.nan
+    r = last / now if now else 1.0  # no count today (former member off the exchanges): nothing to check against
     # ponytail: 0.3-3.3x of today's count passes (mergers, spin-offs); farther off means a missed split or wrong SEC id
     if not 0.3 < r < 3.3:
         return None
@@ -214,18 +284,31 @@ def shares_hist(c, col, now):
 # 5. assemble -------------------------------------------------------------------
 sig = lambda x, d=5: None if x is None or not np.isfinite(x) else float(f"{x:.{d}g}")
 # ponytail: prices at 4 sig figs keep the 26y file ~10 MB; chain-linked ratios telescope, so rounding doesn't compound
-out, dropped, noSh = [], [], []
+out, dropped, noSh, miss = [], [], [], []
+wk = lambda d: int(np.searchsorted(px.index, pd.Timestamp(d))) if d else len(px)  # first week on/after d
+miss += [dict(who, m=[[wk(a), wk(b)]]) for a, b, who in gone_spans if wk(b) > wk(a)]
 for r in recs:
     col = ysym(r["t"])
-    if col not in px or px[col].notna().sum() < 4:
+    p = px[col].to_numpy() if col in px else np.full(len(px), np.nan)
+    m = []
+    for a, b, who in r.get("iv", []):  # S&P 500 membership spans, as week indices; a span with no prices is another company
+        i, j = wk(a), wk(b)
+        if j > i and np.isfinite(p[i:j]).mean() >= (0.5 if b is None else 0.9):  # open span: IPO dates can lag
+            m.append([i, j])
+        elif j > i:
+            miss.append(dict(who, m=[[i, j]]))
+    if r.get("ex") and not m:
+        continue  # a former member with no usable prices: listed as missing above
+    if np.isfinite(p).sum() < 4:
         dropped.append(r["t"]); continue
-    p = px[col].to_numpy()
     if r["last"] and abs(p[np.isfinite(p)][-1] / r["last"] - 1) > 0.25:
         print("price mismatch, market value zeroed:", r["t"], p[np.isfinite(p)][-1], r["last"])
         r["sh"] = 0.0
     c = r["cik"]
     sy = shares_hist(c, col, r["sh"])
     if sy is None: noSh.append(r["t"])
+    if not r["sh"] and sy:  # former member no longer on Nasdaq's screener: its last SEC share count
+        r["sh"] = next((x for x in reversed(sy) if np.isfinite(x)), 0.0)
     oc, cp = ocfS(c), capS(c)
     # ponytail: no capex tag -> treated as 0 (mostly banks/insurers, where FCF means little anyway)
     fh = [o - (x if np.isfinite(x) else 0) for o, x in zip(oc, cp)]
@@ -234,10 +317,12 @@ for r in recs:
                     sh=sig(r["sh"] / 1e6),                       # shares, millions
                     sy=sy and [sig(x / 1e6, 4) for x in sy],      # past shares, millions, from SY0
                     rh=m4(revS(c)), nh=m4(niS(c)), fh=m4(fh), oc=sig(oc[-1] / 1e6),  # yearly revenue, net income, FCF
-                    p=[sig(x, 4) for x in p]))
+                    p=[sig(x, 4) for x in p], **({"m": m} if m else {}), **({"ex": 1, "why": r["why"]} if r.get("ex") else {})))
 print("dropped (no Yahoo prices):", dropped)
 print(len(noSh), "without usable past share counts (page holds today's count):", noSh[:40])
-meta = dict(dates=dates, fy=FY, y0=YEARS[0], sy0=SHY[0], asof=dates[-1],
+print(sum("ex" in o for o in out), "former S&P 500 members kept;", len(miss), "membership spans without prices, e.g.",
+      [(x["t"], x["n"]) for x in miss[:12]])
+meta = dict(dates=dates, fy=FY, y0=YEARS[0], sy0=SHY[0], asof=dates[-1], miss=miss,
             bench={k: [sig(x) for x in px[v].to_numpy()] for k, v in BENCH.items()})
 
 # 6. self-check: rebuilt cap-weighted S&P 500 should track the real one week to week

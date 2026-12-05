@@ -29,7 +29,9 @@ jobs:
       - run: pip install -r requirements.txt
       - uses: actions/cache@v4
         with:
-          path: data/sec_cache
+          path: |
+            data/sec_cache
+            data/wiki_cache
           key: sec-${{ github.run_id }}
           restore-keys: sec-
       # If a source is down or blocks the runner, keep the committed data.json and still deploy.
