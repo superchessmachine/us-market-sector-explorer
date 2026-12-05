@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>US Market Sector Explorer</title>
+<style>
+/* VOICE work: a financial graphics desk research tool, dense and exact
+   IDEA an index fact sheet you can edit: rebased index lines over an industry ledger with checkboxes
+   PICTURE large rebased index chart (your selection vs whole index vs everything else vs official), held beside the ledger
+   COLOUR white ground, black ink, black chart frames (house figure style); blue = your selection, red = everything else, greys = index
+   TYPE Arial / Helvetica throughout (house style)
+   LAYOUT laptop: finding + four figures, a toolbar of controls, then the industry ledger (own scroll box) beside the charts at equal height; company table below. phone: title, figures, controls, chart, ledger, table */
+:root{color-scheme:light;--bg:#fff;--ink:#111;--mute:#595959;--rule:#d6d6d6;--soft:#f2f4f7;--sel:#0F4D92;--all:#4D4D4D;--rest:#B64342;--off:#767676}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:15px/1.45 Arial,Helvetica,"DejaVu Sans",sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+.band{padding:22px max(3vw,16px) 12px}
+h1{font-size:clamp(24px,3vw,36px);line-height:1.1;letter-spacing:-.01em;margin:0;text-wrap:balance;max-width:30em}
+.sub{color:var(--mute);margin:8px 0 0;max-width:64em;font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5em,1fr));margin:0 max(3vw,16px);border-top:2px solid var(--ink);background:var(--bg)}
+.kpi{padding:10px 14px 10px 0}
+.kpi b{display:block;font-size:clamp(22px,2.5vw,30px);line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi span{font-size:13px;color:var(--mute)}
+.kpi i,.legend i,.tip i{display:inline-block;width:20px;border-top:3px solid;vertical-align:middle;margin-right:6px}
+.wrap{display:grid;grid-template-columns:minmax(0,470px) minmax(0,1fr);gap:28px;padding:8px max(3vw,16px) 24px}
+.led{display:flex;flex-direction:column}
+#tree{flex:1 1 0;min-height:300px;overflow-y:auto;contain:size;border-bottom:1px solid var(--ink)}
+#cm{cursor:crosshair}
+.fig{user-select:none;-webkit-user-select:none}
+.card{position:fixed;z-index:9;width:min(380px,calc(100vw - 32px));background:#fff;border:1px solid #000;padding:10px 12px;font-size:13px;line-height:1.4;pointer-events:none;display:none}
+.card p{margin:4px 0}
+.card table,.mb table{font-size:13px;width:auto}
+.card td,.mb td{padding:2px 6px 2px 0;border:0}
+.card.wide{width:min(470px,calc(100vw - 32px))}
+.mb{position:absolute;top:12px;z-index:3;background:#fff;border:1px solid #000;padding:8px 10px;font-size:13px;line-height:1.4;max-width:calc(100% - 8px)}
+.mb .btns{margin-top:6px}
+.panel{border-top:1px solid var(--ink);padding-top:10px;margin-bottom:16px}
+h2{font-size:17px;margin:0 0 8px;line-height:1.25}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;margin:0 0 6px}
+.fig{position:relative;height:clamp(300px,46vh,460px)}
+.fig.small{height:150px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;touch-action:pan-y}
+svg text{font:13px Arial,Helvetica,sans-serif;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:3px}
+.tip{position:absolute;pointer-events:none;background:#fff;border:1px solid #000;padding:6px 8px;font-size:13px;line-height:1.4;white-space:nowrap;display:none;z-index:2}
+.tip i{width:12px;border-top-width:2px}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px 18px;padding:14px max(3vw,16px) 8px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ctl label,.lbl{display:block;font-size:13px;color:var(--mute);margin-bottom:2px}
+select,input[type=date],input[type=text],input[type=search]{width:100%;height:40px;font-size:16px;border:1px solid #8a8a8a;border-radius:4px;padding:0 8px;background:#fff}
+.seg{display:flex;border:1px solid #8a8a8a;border-radius:4px;overflow:hidden}
+.seg button{flex:1;height:38px;border:0;background:#fff;cursor:pointer;font-size:14px;white-space:nowrap;padding:0 6px}
+.seg button+button{border-left:1px solid #8a8a8a}
+.seg button:hover{background:var(--soft)}
+.seg button[aria-pressed=true]{background:var(--sel);color:#fff}
+.btn{height:34px;padding:0 10px;border:1px solid #8a8a8a;border-radius:4px;background:#fff;cursor:pointer;font-size:14px}
+.btn:hover{border-color:var(--ink);background:var(--soft)}
+:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--sel);height:32px;margin:0}
+.sent{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:4px}
+.sent select{width:auto;flex:1 1 8em}
+.sent input{width:5.4em}
+input[type=number]{height:40px;font-size:16px;border:1px solid #8a8a8a;border-radius:4px;padding:0 8px;background:#fff}
+@media(min-width:900px){.topx{grid-column:span 2}}
+.bka{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:8px}
+.bkr{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.legend button{border:1px solid transparent;background:none;cursor:pointer;font-size:13px;padding:2px 4px;border-radius:3px}
+.legend button:hover{border-color:var(--rule)}
+.legend button.off{opacity:.4;text-decoration:line-through}
+.plus{border:1px solid var(--rule);background:#fff;border-radius:3px;width:24px;height:24px;cursor:pointer;margin-left:6px;line-height:1}
+.plus:hover{border-color:var(--ink)}
+@media(max-width:600px){.bka{grid-template-columns:minmax(0,1fr)}}
+.btns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cols{display:grid;grid-template-columns:24px minmax(0,1fr) 3.4em 84px 4.4em 3.2em;gap:6px;align-items:center}
+.thead{font-size:13px;color:var(--mute);padding:8px 0 4px;border-bottom:1px solid var(--ink)}
+.thead span:nth-child(3),.thead span:nth-child(5){text-align:right}
+.r{padding:3px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.r.sec{background:var(--soft);font-weight:700;padding:6px 0}
+.r label{display:flex;gap:7px;align-items:center;cursor:pointer;line-height:1.25}
+.r .n{color:var(--mute);font-weight:400;font-size:13px;white-space:nowrap}
+.r .w,.r .ret{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.r.dim{color:#8f8f8f}
+.r input{width:18px;height:18px;flex:none;accent-color:var(--sel);margin:0}
+.tog{border:0;background:none;cursor:pointer;width:24px;height:30px;padding:0;font-size:12px}
+.only{border:1px solid var(--rule);background:#fff;border-radius:3px;font-size:13px;height:26px;cursor:pointer;padding:0 4px}
+.only:hover{border-color:var(--ink)}
+.sp{width:100%;height:24px;display:block}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{border-bottom:1px solid var(--ink);white-space:nowrap}
+th button{border:0;background:none;font-weight:700;cursor:pointer;padding:0}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.out td{color:#8c8c8c}
+td.tk{font-weight:700;white-space:nowrap}
+.tbar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.tbar>div{flex:1 1 16em}
+.note{font-size:13px;color:var(--mute)}
+footer{border-top:2px solid var(--ink);margin-top:12px}
+footer ul{max-width:72em;padding-left:18px;font-size:14px;color:var(--ink)}
+footer li{margin:5px 0}
+@media(max-width:980px){.wrap{grid-template-columns:minmax(0,1fr)}.figs{order:-1}#tree{contain:none;flex:none;max-height:70vh}}
+@media(max-width:600px){.cols{grid-template-columns:24px minmax(0,1fr) 3em 56px 4em 2.9em}.kpi{padding:6px 8px 6px 0}.kpi b{font-size:20px}table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1 id="head">US stocks by industry, January 2000 to today</h1>
+  <p class="sub" id="sub"><span id="load">Downloading 26 years of weekly prices for about 1,500 companies…</span></p>
+</header>
+<div class="kpis" id="kpis"></div>
+<section class="ctl" aria-label="Controls">
+  <div><label for="ix">Index</label><select id="ix">
+    <option value="5">S&amp;P 500</option><option value="1">S&amp;P 1500 (500 + 400 + 600)</option><option value="N">Nasdaq-100</option><option value="D">Dow Jones 30</option><option value="4">S&amp;P MidCap 400</option><option value="6">S&amp;P SmallCap 600</option></select></div>
+  <div><span class="lbl">Weighting</span><div class="seg" id="w"><button data-w="cap">Market cap</button><button data-w="eq">Equal</button><button data-w="px">Price</button></div></div>
+  <div><span class="lbl">Period</span><div class="seg" id="pre"><button data-y="1">1Y</button><button data-y="5">5Y</button><button data-y="10">10Y</button><button data-y="20">20Y</button><button data-y="99">2000–</button></div></div>
+  <div class="two"><div><label for="a">From</label><input type="date" id="a"></div><div><label for="b">To</label><input type="date" id="b"></div></div>
+  <div class="topx"><span class="lbl">Keep only the leaders (leave the number blank for all)</span>
+    <div class="sent"><span>Top</span><input type="number" id="topk" min="1" max="30" placeholder="all" aria-label="How many companies"><span>by</span><select id="rank" aria-label="Ranked by"></select><span>in each</span><select id="grp" aria-label="Group"><option value="u">industry</option><option value="s">sector</option><option value="x">index</option></select></div>
+    <input type="range" id="topn" min="1" max="31" step="1" aria-label="How many companies; far right keeps all"></div>
+  <div><label for="ex">Leave out these tickers</label><input type="text" id="ex" placeholder="e.g. NVDA, AAPL" autocomplete="off" spellcheck="false">
+    <div class="btns" style="margin-top:6px"><button class="btn" id="mag7">Leave out the Magnificent 7</button><button class="btn" id="clr">Clear</button></div></div>
+</section>
+<main class="wrap">
+  <aside class="led">
+    <h2>Industries <span class="note" id="indn"></span></h2>
+    <div class="btns"><button class="btn" data-all="1">Select all</button><button class="btn" data-all="0">Select none</button><button class="btn" data-all="inv">Invert</button><button class="btn" id="fold">Collapse sectors</button></div>
+    <div class="cols thead"><span></span><span>Sector / industry (companies)</span><span>Weight</span><span>Trend</span><span>Change</span><span></span></div>
+    <div id="tree"></div>
+    <div class="card" id="card" role="tooltip"></div>
+  </aside>
+  <section class="figs">
+    <div class="panel">
+      <h2 id="h-main">Index level, rebased to 100</h2>
+      <div class="legend" id="leg"></div>
+      <div class="fig"><svg id="cm" role="img" aria-label="Index level over time"></svg><div class="tip" id="tm"></div><div class="mb" id="mb" hidden></div></div>
+      <p class="note" style="margin:8px 0 0">Drag across the chart to measure any stretch of time. <label style="display:inline-flex;gap:6px;align-items:center;margin-left:8px"><input type="checkbox" id="log"> Log scale</label></p>
+    </div>
+    <div class="panel">
+      <h2>Baskets to compare <span class="note">up to three, each drawn as its own line</span></h2>
+      <div class="bka"><input type="text" id="bkn" placeholder="Name (optional)" aria-label="Basket name" autocomplete="off">
+        <input type="text" id="bkt" placeholder="Tickers, e.g. NVDA, AMD, AVGO" aria-label="Tickers in the basket" autocomplete="off" spellcheck="false">
+        <button class="btn" id="bkgo">Add line</button></div>
+      <p class="btns" style="margin:8px 0 0"><button class="btn" id="bksel">Save current selection as a basket</button><span class="note" id="bkmsg">Tip: the + next to any company in the table adds it to the ticker box.</span></p>
+      <div id="bkl"></div>
+    </div>
+    <div class="panel">
+      <h2 id="h-w">Share of the index's market value</h2>
+      <div class="fig small"><svg id="cw" role="img" aria-label="Selection's share of index value over time"></svg><div class="tip" id="tw"></div></div>
+    </div>
+  </section>
+</main>
+<section class="band" style="border-top:2px solid var(--ink)">
+  <h2>Companies</h2>
+  <div class="tbar"><div><label class="lbl" for="scope">Show</label><select id="scope"></select></div><div><label class="lbl" for="q">Search</label><input type="search" id="q" placeholder="Ticker or name"></div></div>
+  <div class="scroll"><table><thead><tr id="th"></tr></thead><tbody id="tb"></tbody></table></div>
+  <p class="btns"><button class="btn" id="more" hidden></button> <span class="note" id="cnt"></span></p>
+</section>
+<footer class="band">
+  <h2>How this is built, and what to watch for</h2>
+  <ul id="notes">
+    <li><b>Members and industries.</b> Today's members of each index, from Wikipedia's S&amp;P 500, 400 and 600 lists, the Nasdaq-100 list and the Dow 30. Industries are GICS sub-industries, the narrowest level of the standard S&amp;P/MSCI classification. A few labels are corrected by hand: foreign Nasdaq-100 members are given their nearest GICS industry, and a sub-industry that Wikipedia files under two sectors goes to the sector most of its companies are in.</li>
+    <li><b>Prices.</b> Yahoo Finance weekly closes since January 2000, adjusted for splits but not dividends, so every return here is a price return, as the official index levels are.</li>
+    <li><b>Market value.</b> Today's share count (Nasdaq) times each week's price. Share counts are held fixed back in time, so buybacks and new issues are ignored, and values are not float-adjusted the way S&amp;P's are.</li>
+    <li id="surv"><b>Survivor bias, the big one.</b> Each index is rebuilt from today's members, so companies that shrank, failed or were taken over are missing, and newer companies only enter once they list. That makes the past look better than it was. Long-run gaps between industries point the right way but overstate the winners.</li>
+    <li><b>Fundamentals.</b> Revenue, net income and free cash flow are annual figures from SEC filings, matched to calendar years; the table shows fiscal <span class="fy">2025</span> and growth against the year before. Free cash flow is operating cash flow minus capital spending. Banks and insurers report no capital-spending line, so theirs is just operating cash flow and says little. Banks with no total-revenue line use gross interest income. Foreign companies that don't file US annual reports have none. Year-by-year history starts in 2009, when SEC filings became machine-readable; Past P/E and price-to-sales aren't shown, because share counts here are held at today's level. Ranking by today's numbers also builds in hindsight.</li>
+    <li><b>Left out.</b> AES, TECH, VAL, DV, HZO, PCRX and TCBI, which have no usable price history on Yahoo right now.</li>
+    <li>Source code, data build and licence: <a href="https://github.com/superchessmachine/us-market-sector-explorer">github.com/superchessmachine/us-market-sector-explorer</a>.</li>
+    <li id="asof">Rebuild the data with build.py in the project folder.</li>
+  </ul>
+</footer>
+<script>
+{
+const $ = id => document.getElementById(id);
+const ok = Number.isFinite;
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const IDX = {"5":"S&P 500","1":"S&P 1500","4":"S&P MidCap 400","6":"S&P SmallCap 600","N":"Nasdaq-100","D":"Dow Jones 30"};
+const MAG7 = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA"];
+const RANK = {mc:["market value",-1],rev:["revenue",-1],rg:["revenue growth",-1],ret:["stock return in the period",-1],niv:["net income",-1],fcf:["free cash flow",-1],fcfy:["free-cash-flow yield",-1],fcfm:["free-cash-flow margin",-1],pe:["lowest P/E",1],peh:["highest P/E",-1],ps:["lowest price-to-sales",1]};
+const GRP = {u:"industry",s:"sector",x:"index"};
+const BKC = ["#00A383", "#8E6BE8", "#A88400"];  // validated against the blue/red lines: CVD and normal-vision separation pass
+const WT = {cap:"Weighted by market value",eq:"Equal-weighted, rebalanced weekly",px:"Weighted by share price, the way the Dow is"};
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const fd = d => MON[+d.slice(5,7)-1] + " " + d.slice(0,4);
+const fdd = d => (+d.slice(8,10)) + " " + fd(d);
+const pct = x => !ok(x) ? "–" : (x >= 0 ? "+" : "−") + (Math.abs(x)*100).toFixed(Math.abs(x) < .1 ? 1 : 0) + "%";
+const mag = x => (Math.abs(x)*100).toFixed(Math.abs(x) < .1 ? 1 : 0) + "%";
+const shr = x => !ok(x) ? "–" : (x*100).toFixed(x < .1 ? 1 : 0) + "%";
+const usd = m => !ok(m) || m === 0 ? "–" : (m < 0 ? "−$" : "$") + (a => a >= 1e6 ? (a/1e6).toFixed(2) + "T" : a >= 1e3 ? (a/1e3).toFixed(a >= 1e5 ? 0 : 1) + "B" : a.toFixed(0) + "M")(Math.abs(m));
+const sw = c => `<i style="display:inline-block;width:14px;border-top:3px solid ${c};vertical-align:middle;margin-right:6px"></i>`;
+const x1 = x => ok(x) ? x.toFixed(1) : "–";
+const list = a => a.length < 2 ? a.join("") : a.slice(0,-1).join(", ") + " and " + a[a.length-1];
+const COLS = [["t","Ticker"],["n","Company"],["u","Industry"],["mc","Value",1],["rev","Revenue",1],["rg","Rev. growth",1],["niv","Net income",1],["nm","Net margin",1],["fcf","Free cash flow",1],["fcfy","FCF yield",1],["pe","P/E",1],["ps","P/S",1],["ret","Change",1]];
+const FMT = {mc:usd, rev:usd, niv:usd, fcf:usd, rg:pct, nm:pct, fcfy:pct, ret:pct, pe:x1, ps:x1};
+const MDEF = {
+  rev:["Revenue by fiscal year","rh","Total sales in each fiscal year, from the company's SEC annual reports."],
+  rg:["Revenue by fiscal year, labelled with growth","rh","Revenue growth compares each fiscal year's sales with the year before."],
+  niv:["Net income by fiscal year","nh","Profit after all costs, interest and taxes. Red bars are losses."],
+  nm:["Net income by fiscal year, labelled with net margin","nh","Net margin is net income as a share of revenue."],
+  fcf:["Free cash flow by fiscal year","fh","Cash from operations minus capital spending: what is left to pay dividends, buy back stock or pay down debt."],
+  fcfy:["Free cash flow by fiscal year","fh","FCF yield is free cash flow divided by market value. Like an earnings yield, higher means cheaper."],
+  pe:["Net income by fiscal year","nh","P/E is market value divided by net income: how many years of current profit the price pays for."],
+  ps:["Revenue by fiscal year","rh","Price-to-sales is market value divided by revenue."]};
+// ponytail: no past P/E, P/S or yield; share counts are held at today's level, so past market values would be off by every buyback
+// ponytail: hand fixes for Wikipedia's non-GICS labels on foreign/odd Nasdaq-100 members
+const FIX = {MELI:["Consumer Discretionary","Broadline Retail"],PDD:["Consumer Discretionary","Broadline Retail"],ASML:["Information Technology","Semiconductor Materials & Equipment"],CCEP:["Consumer Staples","Soft Drinks & Non-alcoholic Beverages"],RKLB:["Industrials","Aerospace & Defense"],FER:["Industrials","Construction & Engineering"],CRWV:["Information Technology","Internet Services & Infrastructure"],NBIS:["Information Technology","Internet Services & Infrastructure"],MSTR:["Information Technology","Application Software"],SHOP:["Information Technology","Application Software"],TRI:["Industrials","Research & Consulting Services"]};
+const SDESC = {
+"Information Technology":"Chips and chip equipment, software, computers and phones, networking gear and IT services.",
+"Health Care":"Drug makers, biotech, medical devices, health insurers, hospitals, labs and pharmacies.",
+"Financials":"Banks, insurers, asset managers, brokers, exchanges, payment networks and lenders.",
+"Consumer Discretionary":"Things people choose to buy: cars, homes, retail, restaurants, travel, apparel and leisure.",
+"Communication Services":"Internet platforms, media and entertainment, phone, cable and satellite companies.",
+"Industrials":"Aerospace and defense, machinery, construction, transport and business services.",
+"Consumer Staples":"Everyday necessities: food, drinks, household and personal products, grocery and discount stores.",
+"Energy":"Oil and gas producers, refiners, pipelines, drillers and oilfield services, coal and uranium.",
+"Utilities":"Electricity, gas and water providers, mostly regulated, plus independent power producers.",
+"Real Estate":"Property-owning REITs (offices, apartments, warehouses, data centers, towers) and real-estate services.",
+"Materials":"Chemicals, metals and mining, construction materials and packaging."};
+const DESC = {
+"Advertising":"Ad agencies and ad-tech platforms that place and measure marketing.",
+"Alternative Carriers":"Fiber, satellite and wholesale network operators outside the big phone companies.",
+"Broadcasting":"TV and radio networks and station owners.",
+"Cable & Satellite":"Cable TV, home broadband and satellite TV providers.",
+"Integrated Telecommunication Services":"Big phone companies selling wireline, wireless and broadband together.",
+"Interactive Home Entertainment":"Video game publishers and other interactive entertainment.",
+"Interactive Media & Services":"Search engines, social networks and other ad-supported online platforms.",
+"Movies & Entertainment":"Film and TV studios, streaming services, live events and music.",
+"Publishing":"Newspapers, magazines and book publishers.",
+"Telecommunications Services":"Telecom and satellite communications services.",
+"Wireless Telecommunication Services":"Mobile phone network operators.",
+"Apparel Retail":"Clothing and off-price fashion store chains.",
+"Apparel, Accessories & Luxury Goods":"Clothing, handbag, jewelry and luxury brands.",
+"Automobile Manufacturers":"Car, truck and electric-vehicle makers, plus RV makers.",
+"Automotive Parts & Equipment":"Suppliers of components, electronics and systems to carmakers.",
+"Automotive Retail":"Car dealers, used-car sellers and auto-parts stores.",
+"Broadline Retail":"Department stores, online marketplaces and e-commerce selling across many categories.",
+"Casinos & Gaming":"Casino resorts, sports betting and gaming operators.",
+"Computer & Electronics Retail":"Stores selling electronics, computers and video games.",
+"Consumer Electronics":"Makers of consumer devices such as GPS units, audio gear and wearables.",
+"Distributors":"Wholesalers of consumer goods, auto parts, pool supplies and food services.",
+"Education Services":"Online learning apps, for-profit colleges and other education providers.",
+"Footwear":"Shoe and boot brands.",
+"Home Furnishings":"Makers of furniture, mattresses and flooring.",
+"Home Improvement Retail":"Hardware and home-improvement store chains.",
+"Homebuilding":"Builders of new single-family homes.",
+"Homefurnishing Retail":"Furniture and home-goods store chains.",
+"Hotels, Resorts & Cruise Lines":"Hotel chains, cruise lines, home rentals and online travel agencies.",
+"Household Appliances":"Makers of kitchen, laundry and small home appliances.",
+"Housewares & Specialties":"Makers of kitchenware, storage and other home products.",
+"Leisure Facilities":"Gyms, theme parks and recreation venues.",
+"Leisure Products":"Toys, boats, RVs, motorsport vehicles and other recreational products.",
+"Motorcycle Manufacturers":"Motorcycle makers.",
+"Other Specialty Retail":"Specialty chains for beauty, sporting goods, pets, crafts, farm supplies and more.",
+"Restaurants":"Restaurant chains, fast food and coffee shops.",
+"Specialized Consumer Services":"Consumer services such as food delivery, tax prep, funerals, home security and childcare.",
+"Tires & Rubber":"Tire makers.",
+"Agricultural Products & Services":"Grain processors, crop traders and food-ingredient makers.",
+"Consumer Staples Merchandise Retail":"Big-box, warehouse-club and dollar stores selling everyday goods.",
+"Distillers & Vintners":"Makers of spirits, wine and beer.",
+"Food Distributors":"Wholesale food suppliers to restaurants, schools and hospitals.",
+"Food Retail":"Supermarkets, grocery delivery and convenience stores.",
+"Household Products":"Cleaning supplies, paper goods and other household products.",
+"Packaged Foods & Meats":"Branded food makers and meat processors.",
+"Personal Care Products":"Cosmetics, skincare and toiletries.",
+"Soft Drinks & Non-alcoholic Beverages":"Soda, energy-drink, water and juice companies and their bottlers.",
+"Tobacco":"Cigarette, cigar and nicotine-product makers.",
+"Coal & Consumable Fuels":"Coal miners and uranium and nuclear-fuel suppliers.",
+"Integrated Oil & Gas":"Oil majors that explore, produce, refine and sell.",
+"Oil & Gas Drilling":"Owners of land and offshore drilling rigs.",
+"Oil & Gas Equipment & Services":"Oilfield services, drilling equipment and energy engineering firms.",
+"Oil & Gas Exploration & Production":"Companies that find and pump oil and natural gas.",
+"Oil & Gas Refining & Marketing":"Refiners turning crude oil into gasoline, diesel and jet fuel.",
+"Oil & Gas Storage & Transportation":"Pipelines, storage terminals and gas processing (the midstream).",
+"Asset Management & Custody Banks":"Fund managers, private-equity and private-credit firms, and custody banks.",
+"Commercial & Residential Mortgage Finance":"Mortgage insurers and mortgage lenders.",
+"Consumer Finance":"Credit cards, personal and auto loans, and buy-now-pay-later lenders.",
+"Diversified Banks":"The largest national banks, with broad lending and investment banking.",
+"Diversified Capital Markets":"Firms combining advisory, trading and asset management.",
+"Diversified Financial Services":"Financial companies spanning insurance, retirement and investing.",
+"Financial Exchanges & Data":"Stock, options and futures exchanges, crypto platforms, credit ratings and financial data.",
+"Insurance Brokers":"Brokers that sell and advise on insurance for businesses and people.",
+"Investment Banking & Brokerage":"Investment banks and retail and online brokers.",
+"Life & Health Insurance":"Life insurers, annuities and supplemental health insurance.",
+"Mortgage REITs":"REITs that hold mortgages and mortgage securities rather than buildings.",
+"Multi-Sector Holdings":"Holding companies with businesses across many industries, such as Berkshire Hathaway.",
+"Multi-line Insurance":"Insurers selling several kinds of coverage.",
+"Property & Casualty Insurance":"Car, home and commercial property insurers.",
+"Regional Banks":"Banks focused on one region of the US.",
+"Reinsurance":"Insurers that insure other insurers, plus mortgage insurers.",
+"Specialized Finance":"Niche lenders such as auto credit and clean-energy finance.",
+"Transaction & Payment Processing Services":"Card networks, payment processors and fintech payment apps.",
+"Biotechnology":"Drug developers built on biology, from large biotechs to early-stage companies.",
+"Health Care Distributors":"Wholesalers of drugs and medical supplies to pharmacies and hospitals.",
+"Health Care Equipment":"Medical devices: implants, heart and diabetes devices, surgical robots, imaging.",
+"Health Care Facilities":"Hospital chains, rehab centers and senior-care facilities.",
+"Health Care Services":"Pharmacies, diagnostic labs, dialysis, pharmacy-benefit managers and outpatient care.",
+"Health Care Supplies":"Disposable medical supplies and dental, vision and orthodontic products.",
+"Health Care Technology":"Software and data for doctors, hospitals and drug companies.",
+"Life Sciences Tools & Services":"Lab instruments, research supplies and contract research for drug development.",
+"Managed Health Care":"Health insurers and managed-care plans.",
+"Pharmaceuticals":"Large drug makers with branded and generic medicines.",
+"Aerospace & Defense":"Plane makers, jet engines, defense contractors and space companies.",
+"Agricultural & Farm Machinery":"Tractors, combines, irrigation and lawn equipment.",
+"Air Freight & Logistics":"Parcel carriers, air freight and freight brokers.",
+"Building Products":"HVAC, windows, doors, roofing, locks and other building components.",
+"Cargo Ground Transportation":"Trucking and freight-hauling companies.",
+"Commercial Printing":"Printing and check-printing services.",
+"Construction & Engineering":"Contractors and engineering firms building infrastructure, power and data-center facilities.",
+"Construction Machinery & Heavy Transportation Equipment":"Construction equipment, engines, heavy trucks and rail equipment.",
+"Data Processing & Outsourced Services":"Back-office processing and outsourced business services.",
+"Diversified Support Services":"Uniforms, vehicle auctions, government services contractors and other support services.",
+"Electrical Components & Equipment":"Electrical and power-management systems, automation and fuel cells.",
+"Environmental & Facilities Services":"Waste collection, recycling, pest control and industrial cleanup.",
+"Heavy Electrical Equipment":"Gas and wind turbines, generators and power-grid equipment.",
+"Human Resource & Employment Services":"Payroll, staffing and HR outsourcing.",
+"Industrial Conglomerates":"Diversified industrial groups spanning many businesses.",
+"Industrial Machinery & Supplies & Components":"Pumps, valves, tools, motion control and other factory equipment.",
+"Marine Transportation":"Shipping and barge operators.",
+"Office Services & Supplies":"Office furniture, safety equipment and mailing services.",
+"Passenger Airlines":"Airlines.",
+"Passenger Ground Transportation":"Ride-hailing apps and car rental.",
+"Rail Transportation":"Freight railroads.",
+"Research & Consulting Services":"Credit bureaus, data and analytics providers, and consulting firms.",
+"Security & Alarm Services":"Security and cash-handling services.",
+"Trading Companies & Distributors":"Industrial supply distributors and equipment rental.",
+"Technology Distributors":"Wholesalers and resellers of IT hardware and software.",
+"Application Software":"Software businesses use to run their work: design, sales, finance, analytics.",
+"Communications Equipment":"Network switches and routers, optical and wireless gear.",
+"Electronic Components":"Connectors, sensors, specialty glass, optics and other electronic parts.",
+"Electronic Equipment & Instruments":"Test and measurement instruments, barcode scanners, machine vision and industrial control systems.",
+"Electronic Manufacturing Services":"Contract manufacturers and makers of electronic parts built into other brands' products.",
+"IT Consulting & Other Services":"IT consulting, outsourcing and systems integration.",
+"Internet Services & Infrastructure":"Web hosting, domains, content delivery, and cloud and AI computing providers.",
+"Semiconductor Materials & Equipment":"Machines and materials used to make chips.",
+"Semiconductors":"Chip designers and makers: processors, GPUs, memory, analog and networking chips, plus solar cells.",
+"Systems Software":"Operating systems, databases, cybersecurity and infrastructure software.",
+"Technology Hardware, Storage & Peripherals":"Phones, PCs, servers, data storage and printers.",
+"Aluminum":"Aluminum producers.",
+"Commodity Chemicals":"Bulk chemicals and plastics made in large volumes.",
+"Construction Materials":"Cement, crushed stone, sand and other building materials.",
+"Copper":"Copper miners.",
+"Diversified Chemicals":"Chemical companies spanning many product lines.",
+"Diversified Metals & Mining":"Miners of several metals, including rare earths.",
+"Fertilizers & Agricultural Chemicals":"Fertilizer, seed and crop-protection makers.",
+"Gold":"Gold miners and gold royalty companies.",
+"Industrial Gases":"Producers of oxygen, nitrogen, hydrogen and other industrial gases.",
+"Metal, Glass & Plastic Containers":"Cans, bottles and other containers.",
+"Paper & Plastic Packaging Products & Materials":"Boxes, labels, paper and plastic packaging.",
+"Paper Products":"Paper makers.",
+"Silver":"Silver miners.",
+"Specialty Chemicals":"Paints and coatings, flavors, water treatment and other specialized chemicals.",
+"Steel":"Steel makers and metal service centers.",
+"Data Center REITs":"Owners of data centers.",
+"Diversified REITs":"REITs owning several property types.",
+"Health Care REITs":"Owners of senior housing, hospitals and medical offices.",
+"Hotel & Resort REITs":"Owners of hotels and casino real estate.",
+"Industrial REITs":"Owners of warehouses and logistics buildings.",
+"Multi-Family Residential REITs":"Apartment landlords.",
+"Office REITs":"Owners of office and lab buildings.",
+"Other Specialized REITs":"Billboards, document storage, casinos, restaurant properties and other niche property.",
+"Real Estate Development":"Developers of land and new real estate projects.",
+"Real Estate Services":"Brokers, property managers and real-estate data firms.",
+"Retail REITs":"Shopping centers, malls and net-lease retail landlords.",
+"Self-Storage REITs":"Self-storage facility owners.",
+"Single-Family Residential REITs":"Owners of rental homes and manufactured-home and RV communities.",
+"Telecom Tower REITs":"Owners of cell towers and fiber.",
+"Timber REITs":"Owners of timberland.",
+"Electric Utilities":"Regulated electric utilities, including nuclear plant owners.",
+"Gas Utilities":"Natural-gas distribution utilities.",
+"Independent Power Producers & Energy Traders":"Unregulated power generators selling into wholesale markets.",
+"Multi-Utilities":"Utilities providing both electricity and gas.",
+"Renewable Electricity":"Wind, solar and geothermal power producers.",
+"Water Utilities":"Water and wastewater utilities."};
+let D, S, TK, AL, R = null, pend = 0, timer = 0, br = null, drag = null, lastRow = null, lastCell = null;
+const st = {ix:"5",w:"cap",a:"",b:"",rank:"mc",topn:31,grp:"u",ex:[],off:[],shut:[],log:true,scope:"sel",q:"",sort:"mc",dir:-1,more:false,bk:[],hide:[]};
+try { Object.assign(st, JSON.parse(localStorage.getItem("mx2") || "{}")); } catch (e) {}
+const save = () => { try { localStorage.setItem("mx2", JSON.stringify(st)); } catch (e) {} };
+const schedule = () => { if (!pend) { pend = 1; requestAnimationFrame(() => { pend = 0; render(); }); } };
+
+async function load() {
+  const res = await fetch("data.json");
+  if (!res.ok) throw new Error("data.json: HTTP " + res.status);
+  const rd = res.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) {
+    const {done, value} = await rd.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    $("load").textContent = `Downloading prices… ${(got/1048576).toFixed(1)} MB`;
+  }
+  const arr = JSON.parse(await new Blob(parts).text());
+  D = arr[0]; S = arr.slice(1);
+  for (const s of S) {
+    const P = new Float64Array(s.p.length);
+    let last = NaN;
+    for (let i = 0; i < P.length; i++) { const v = s.p[i]; P[i] = v == null ? NaN : v; if (v > 0) last = v; }
+    s.P = P; delete s.p;
+    s.mc = s.sh * last;
+    for (const k of ["rh", "nh", "fh"]) s[k] = (s[k] || []).map(v => v ?? NaN);
+    const L = s.rh.length - 1;
+    s.rev = s.rh[L] ?? NaN; s.rev0 = s.rh[L-1] ?? NaN; s.niv = s.nh[L] ?? NaN; s.fcf = s.fh[L] ?? NaN; s.oc = s.oc ?? NaN;
+    s.rg = s.rev > 0 && s.rev0 > 0 ? s.rev / s.rev0 - 1 : NaN;
+    s.nm = s.rev > 0 && ok(s.niv) ? s.niv / s.rev : NaN;
+    s.fcfm = s.rev > 0 && ok(s.fcf) ? s.fcf / s.rev : NaN;
+    s.fcfy = s.mc > 0 && ok(s.fcf) ? s.fcf / s.mc : NaN;
+    s.pe = s.niv > 0 && s.mc > 0 ? s.mc / s.niv : NaN;
+    s.ps = s.rev > 0 && s.mc > 0 ? s.mc / s.rev : NaN;
+  }
+  for (const s of S) if (FIX[s.t]) [s.s, s.u] = FIX[s.t];
+  const vote = {};  // a sub-industry Wikipedia files under two sectors goes to the majority sector
+  for (const s of S) { const v = vote[s.u] ??= {}; v[s.s] = (v[s.s] || 0) + 1; }
+  for (const s of S) { const v = vote[s.u]; s.s = Object.keys(v).sort((a, b) => v[b] - v[a])[0]; }
+  for (const k in D.bench) D.bench[k] = Float64Array.from(D.bench[k], v => v ?? NaN);
+  TK = new Map(S.map(s => [s.t, s]));
+  AL = new Map(S.flatMap(s => s.a.map(a => [a, s])));
+  D.ye = {}; D.dates.forEach((d, i) => { D.ye[+d.slice(0,4)] = i; });  // last week of each calendar year
+  init();
+}
+
+function compute() {
+  const ds = D.dates, N = ds.length, a = st.a || ds[0], b = st.b || ds[N-1];
+  let i0 = ds.findIndex(d => d >= a); if (i0 < 0) i0 = 0;
+  let i1 = N - 1; while (i1 > 0 && ds[i1] > b) i1--;
+  if (i1 - i0 < 4) i0 = Math.max(0, i1 - 4);
+  const n = i1 - i0 + 1, off = new Set(st.off), ex = new Set(st.ex);
+  const isEx = s => ex.has(s.t) || s.a.some(x => ex.has(x));
+  const U = S.filter(s => st.ix === "1" ? /[456]/.test(s.ix) : s.ix.includes(st.ix));
+  for (const s of U) {
+    let f = NaN;
+    for (let t = i0; t <= i1; t++) if (s.P[t] > 0) { f = s.P[t]; break; }
+    s.ret = s.P[i1] / f - 1;
+    s.capEnd = s.sh * s.P[i1] || 0;
+  }
+  const elig = U.filter(s => !isEx(s));
+  let pass = new Set(elig);
+  if (st.topn <= 30) {
+    const dir = RANK[st.rank][1], key = st.rank === "peh" ? "pe" : st.rank, g = new Map();
+    const v = s => ok(s[key]) ? s[key] : NaN;
+    for (const s of elig) { const k = st.grp === "u" ? s.u : st.grp === "s" ? s.s : ""; if (!g.has(k)) g.set(k, []); g.get(k).push(s); }
+    pass = new Set();
+    for (const arr of g.values())
+      arr.sort((p, q) => { const x = v(p), y = v(q); return isNaN(x) ? (isNaN(y) ? 0 : 1) : isNaN(y) ? -1 : dir * (x - y); })
+         .slice(0, st.topn).forEach(s => pass.add(s));
+  }
+  const z = () => new Float64Array(n);
+  const A = {sel:[z(),z()], rest:[z(),z()]}, capS = z(), capA = z(), ind = new Map(), sec = new Map(), sel = [];
+  const grp = (m, k) => { if (!m.has(k)) m.set(k, {num:z(), den:z(), n:0, tot:0, cap:0, sec:null}); return m.get(k); };
+  for (const s of U) {
+    const inSel = pass.has(s) && !off.has(s.u);
+    s.inSel = inSel; if (inSel) sel.push(s);
+    const gi = grp(ind, s.u), gs = grp(sec, s.s);
+    gi.sec = s.s; gi.tot++; gs.tot++; gi.cap += s.capEnd; gs.cap += s.capEnd;
+    const tg = [inSel ? A.sel : A.rest];
+    if (pass.has(s)) { tg.push([gi.num, gi.den], [gs.num, gs.den]); gi.n++; gs.n++; }
+    const P = s.P, sh = s.sh;
+    for (let k = 0; k < n; k++) {
+      const p = P[i0+k];
+      if (p > 0) { capA[k] += sh * p; if (inSel) capS[k] += sh * p; }
+      if (!k) continue;
+      const q = P[i0+k-1];
+      if (!(p > 0 && q > 0)) continue;
+      let x, y;
+      if (st.w === "cap") { x = sh * p; y = sh * q; } else if (st.w === "eq") { x = p / q; y = 1; } else { x = p; y = q; }
+      for (const [nu, de] of tg) { nu[k] += x; de[k] += y; }
+    }
+  }
+  const lvl = (nu, de) => { const o = z(); o[0] = 100; for (let k = 1; k < n; k++) o[k] = o[k-1] * (de[k] > 0 ? nu[k] / de[k] : 1); return o; };
+  const nuA = z(), deA = z();
+  for (let k = 0; k < n; k++) { nuA[k] = A.sel[0][k] + A.rest[0][k]; deA[k] = A.sel[1][k] + A.rest[1][k]; }
+  const bk = D.bench[st.ix];
+  let offL = null;
+  if (bk && bk[i0] > 0) { offL = z(); for (let k = 0; k < n; k++) offL[k] = bk[i0+k] / bk[i0] * 100; }
+  const wS = z(); for (let k = 0; k < n; k++) wS[k] = capA[k] > 0 ? capS[k] / capA[k] : NaN;
+  for (const g of [...ind.values(), ...sec.values()]) g.L = g.n ? lvl(g.num, g.den) : null;
+  const bks = st.bk.map(b => {  // baskets can hold any company in the data, inside the index or not
+    const mem = [...new Set(b.t.map(t => TK.get(t) || AL.get(t)).filter(Boolean))], nu = z(), de = z();
+    for (const s of mem) for (let k = 1; k < n; k++) {
+      const p = s.P[i0+k], q = s.P[i0+k-1];
+      if (!(p > 0 && q > 0)) continue;
+      if (st.w === "cap") { nu[k] += s.sh * p; de[k] += s.sh * q; } else if (st.w === "eq") { nu[k] += p / q; de[k] += 1; } else { nu[k] += p; de[k] += q; }
+    }
+    return {...b, mem, L: mem.length ? lvl(nu, de) : null};
+  });
+  return {i0, i1, n, U, sel, ind, sec, isEx, offL, wS, bk: bks,
+    whole: lvl(nuA, deA),
+    selL: sel.length ? lvl(...A.sel) : null,
+    restL: sel.length && sel.length < U.length ? lvl(...A.rest) : null,
+    tot: U.reduce((t, s) => t + s.capEnd, 0) || 1};
+}
+
+function describe(name) {
+  const off = new Set(st.off), inds = [...R.ind.keys()], secs = [...R.sec.keys()], secOf = u => R.ind.get(u).sec;
+  const onI = inds.filter(u => !off.has(u)), offI = inds.filter(u => off.has(u));
+  const secOn = secs.filter(c => inds.every(u => secOf(u) !== c || !off.has(u)));
+  const secOff = secs.filter(c => inds.every(u => secOf(u) !== c || off.has(u)));
+  const clean = secOn.length + secOff.length === secs.length;
+  let w, wo = [];
+  if (onI.length === 1) w = `${onI[0]} in the ${name}`;
+  else if (clean && secOn.length === 1) w = `${secOn[0]} in the ${name}`;
+  else {
+    w = `The ${name}`;
+    if (offI.length) wo.push(clean && secOff.length <= 3 ? list(secOff) : offI.length <= 3 ? list(offI) : `${offI.length} of its ${inds.length} industries`);
+  }
+  const exU = R.U.filter(s => R.isEx(s));
+  if (exU.length) wo.push(st.ex.length === 7 && MAG7.every(t => st.ex.includes(t)) ? "the Magnificent 7" : exU.length <= 4 ? list(exU.map(s => s.t)) : `${exU.length} hand-picked companies`);
+  if (wo.length) w += " without " + wo.join(" or ");
+  if (st.topn <= 30) w += `, top ${st.topn} by ${RANK[st.rank][0]} per ${GRP[st.grp]},`;
+  return w;
+}
+
+function heads() {
+  const name = IDX[st.ix], n = R.n, ds = D.dates, d0 = ds[R.i0], d1 = ds[R.i1];
+  const end = L => L ? L[n-1] / 100 - 1 : NaN, all = R.sel.length === R.U.length;
+  const rW = end(R.whole), rS = all ? rW : end(R.selL), rR = end(R.restL), rO = end(R.offL);
+  const per = R.i1 === ds.length - 1 ? `since ${fd(d0)}` : `from ${fd(d0)} to ${fd(d1)}`;
+  const what = describe(name);
+  $("head").textContent = !R.sel.length ? "Nothing selected yet: tick some industries" :
+    all ? `${what} ${rW >= 0 ? "rose" : "fell"} ${mag(rW)} ${per}` :
+    `${what} ${rS >= 0 ? "rose" : "fell"} ${mag(rS)} ${per}, against ${pct(rW)} for the whole index`;
+  $("sub").textContent = `${WT[st.w]}. Rebuilt from the ${R.U.length} companies in the ${name} today, which flatters the past.` +
+    (ok(rO) ? ` The official ${name} moved ${pct(rO)} over the same span (dashed line).` : "");
+  const K = (c, l, v, s) => `<div class="kpi"><span>${c ? `<i style="border-color:${c}"></i>` : ""}${l}</span><b>${v}</b><span>${s}</span></div>`;
+  $("kpis").innerHTML = [
+    K("var(--sel)", "Your selection", R.sel.length ? pct(rS) : "–", `${R.sel.length} companies`),
+    K("var(--all)", "Whole index", pct(rW), `today's ${R.U.length} members`),
+    K("var(--rest)", "Everything else", all ? "–" : pct(rR), `${R.U.length - R.sel.length} companies`),
+    K("", "Selection's share of value", shr(R.wS[n-1]), `was ${shr(R.wS[0])} in ${fd(d0)}`)].join("");
+}
+
+function spark(g, dim) {
+  if (!g.L) return `<svg class="sp"></svg>`;
+  const L = g.L, n = L.length, step = Math.max(1, Math.ceil(n / 84)), f = st.log ? Math.log : v => v;
+  let lo = Infinity, hi = -Infinity;
+  for (let k = 0; k < n; k += step) { lo = Math.min(lo, L[k]); hi = Math.max(hi, L[k]); }
+  lo = Math.min(lo, L[n-1], 100); hi = Math.max(hi, L[n-1], 100);
+  const a = f(lo), b = f(hi) - a || 1, Y = v => (22 - (f(v) - a) / b * 20).toFixed(1), pts = [];
+  for (let k = 0; k < n; k += step) pts.push(`${(k / (n-1) * 84).toFixed(1)},${Y(L[k])}`);
+  pts.push(`84,${Y(L[n-1])}`);
+  return `<svg class="sp" viewBox="0 0 84 24" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="84" y1="${Y(100)}" y2="${Y(100)}" stroke="#c4c4c4" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="${pts.join(" ")}" fill="none" stroke="${dim ? "#b0b0b0" : "var(--ink)"}" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function tree() {
+  const off = new Set(st.off), shut = new Set(st.shut), inds = [...R.ind.entries()];
+  const secs = [...R.sec.entries()].sort((a, b) => b[1].cap - a[1].cap);
+  const cnt = g => `<span class="n">(${g.n < g.tot ? g.n + " of " : ""}${g.tot})</span>`;
+  const chg = g => g.L ? pct(g.L[R.n-1] / 100 - 1) : "–";
+  $("indn").textContent = `${inds.length} in this index, by weight`;
+  let h = "";
+  for (const [sec, g] of secs) {
+    const sub = inds.filter(([, x]) => x.sec === sec).sort((a, b) => b[1].cap - a[1].cap);
+    const on = sub.filter(([u]) => !off.has(u)).length, open = !shut.has(sec);
+    h += `<div class="r sec cols" data-hs="${esc(sec)}"><button class="tog" data-tog="${esc(sec)}" aria-expanded="${open}" aria-label="Show or hide ${esc(sec)} industries">${open ? "▾" : "▸"}</button><label><input type="checkbox" data-sec="${esc(sec)}" ${on === sub.length ? "checked" : ""} ${on && on < sub.length ? "data-mixed" : ""}><span>${esc(sec)} ${cnt(g)}</span></label><span class="w">${shr(g.cap / R.tot)}</span>${spark(g, !on)}<span class="ret">${chg(g)}</span><button class="only" data-osec="${esc(sec)}">only</button></div>`;
+    if (open) for (const [u, x] of sub) {
+      const isOff = off.has(u);
+      h += `<div class="r cols${isOff ? " dim" : ""}" data-hu="${esc(u)}"><span></span><label><input type="checkbox" data-u="${esc(u)}" ${isOff ? "" : "checked"}><span>${esc(u)} ${cnt(x)}</span></label><span class="w">${shr(x.cap / R.tot)}</span>${spark(x, isOff)}<span class="ret">${chg(x)}</span><button class="only" data-ou="${esc(u)}">only</button></div>`;
+    }
+  }
+  $("tree").innerHTML = h; lastRow = null; card(null);
+  for (const el of $("tree").querySelectorAll("[data-mixed]")) el.indeterminate = true;
+  $("fold").textContent = st.shut.length ? "Expand sectors" : "Collapse sectors";
+}
+
+function card(row) {
+  const c = $("card"), u = row?.dataset.hu, sec = row?.dataset.hs, g = !row || !R ? null : u != null ? R.ind.get(u) : R.sec.get(sec);
+  if (!g) { c.style.display = "none"; return; }
+  const mem = R.U.filter(s => u != null ? s.u === u : s.s === sec).sort((a, b) => b.capEnd - a.capEnd), top = mem.slice(0, 8);
+  c.innerHTML = `<b>${esc(u ?? sec)}</b>${u != null ? ` <span class="note">in ${esc(g.sec)}</span>` : ""}<p>${esc((u != null ? DESC[u] : SDESC[sec]) || "")}</p>` +
+    `<p class="note">${mem.length} ${mem.length === 1 ? "company" : "companies"} in the ${esc(IDX[st.ix])}, ${shr(g.cap / R.tot)} of its market value.${g.L ? ` Moved ${pct(g.L[R.n-1] / 100 - 1)} from ${fd(D.dates[R.i0])} to ${fd(D.dates[R.i1])}.` : ""}</p>` +
+    `<table>${top.map(s => `<tr class="${s.inSel ? "" : "out"}"><td><b>${esc(s.t)}</b></td><td>${esc(s.n)}</td><td class="num">${usd(s.mc)}</td><td class="num">${pct(s.ret)}</td></tr>`).join("")}</table>` +
+    (mem.length > 8 ? `<p class="note">and ${mem.length - 8} smaller ${mem.length - 8 === 1 ? "company" : "companies"}</p>` : "");
+  c.classList.remove("wide");
+  place(c, row.getBoundingClientRect(), $("tree").getBoundingClientRect());
+}
+
+function place(c, r, beside) {  // fixed card beside a box if there's room, else under or over the target
+  c.style.display = "block";
+  const cw = c.offsetWidth, ch = c.offsetHeight, side = beside && innerWidth > 980 && beside.right + 12 + cw < innerWidth;
+  c.style.left = (side ? beside.right + 12 : Math.max(16, Math.min(r.left, innerWidth - cw - 16))) + "px";
+  c.style.top = (side ? Math.max(8, Math.min(r.top, innerHeight - ch - 8)) : r.bottom + 6 + ch < innerHeight ? r.bottom + 6 : Math.max(8, r.top - ch - 6)) + "px";
+}
+
+function miniLine(lines, W, H) {
+  const n = lines[0].a.length, m = {l: 40, r: 10, t: 8, b: 22};
+  let lo = Infinity, hi = -Infinity;
+  for (const l of lines) for (const v of l.a) if (ok(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  if (!ok(lo)) return "";
+  const log = st.log && lo > 0, f = log ? Math.log : v => v;
+  if (log) { lo /= 1.05; hi *= 1.05; } else { const p = (hi - lo) * .06 || 1; lo -= p; hi += p; }
+  const pw = W - m.l - m.r, ph = H - m.t - m.b, X = k => m.l + k / (n - 1) * pw, Y = v => m.t + (1 - (f(v) - f(lo)) / (f(hi) - f(lo))) * ph;
+  let yt = log ? logTicks(lo, hi) : niceTicks(lo, hi, 3);
+  yt = yt.filter((_, i) => i % Math.ceil(yt.length / 4) === 0);
+  let s = `<rect x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="none" stroke="#000"/>`;
+  for (const v of yt) s += `<text x="${m.l - 5}" y="${Y(v).toFixed(1)}" dy="4" text-anchor="end">${v >= 1e4 ? v / 1e3 + "k" : +v.toFixed(2)}</text>`;
+  if (100 > lo && 100 < hi) s += `<line x1="${m.l}" x2="${m.l + pw}" y1="${Y(100)}" y2="${Y(100)}" stroke="#bdbdbd" stroke-dasharray="2 3"/>`;
+  for (const l of lines) {
+    let d = "", pen = false;
+    for (let k = 0; k < n; k++) { const v = l.a[k]; if (ok(v)) { d += (pen ? "L" : "M") + X(k).toFixed(1) + "," + Y(v).toFixed(1); pen = true; } else pen = false; }
+    s += `<path d="${d}" fill="none" stroke="${l.c}" stroke-width="${l.w}"/>`;
+  }
+  s += `<text x="${m.l}" y="${H - 4}">${fd(D.dates[R.i0])}</text><text x="${m.l + pw}" y="${H - 4}" text-anchor="end">${fd(D.dates[R.i1])}</text>`;
+  return `<svg width="${W}" height="${H}" style="display:block;margin:6px 0" aria-hidden="true">${s}</svg>`;
+}
+
+function miniBars(v, years, lab, W, H) {
+  const fin = v.filter(ok);
+  if (!fin.length) return `<p class="note">No SEC figures for these years.</p>`;
+  const m = {l: 18, r: 18, t: 18, b: 22}, n = v.length, pw = W - m.l - m.r, ph = H - m.t - m.b, bw = pw / n, every = n > 12 ? 3 : n > 7 ? 2 : 1;
+  const hi = Math.max(0, ...fin), lo = Math.min(0, ...fin), Y = x => m.t + (hi - x) / (hi - lo || 1) * ph;
+  let s = `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="#000"/>`;
+  v.forEach((x, i) => {
+    const cx = m.l + bw * (i + .5), show = (n - 1 - i) % every === 0;
+    if (ok(x)) s += `<rect x="${(cx - bw * .34).toFixed(1)}" width="${(bw * .68).toFixed(1)}" y="${Math.min(Y(x), Y(0)).toFixed(1)}" height="${Math.max(1, Math.abs(Y(x) - Y(0))).toFixed(1)}" fill="${x < 0 ? "var(--rest)" : "var(--all)"}"/>`;
+    if (show && ok(x) && lab[i]) s += `<text x="${cx}" y="${(x < 0 ? Math.min(Y(x) + 14, H - m.b + 2) : Y(x) - 4).toFixed(1)}" text-anchor="middle">${lab[i]}</text>`;
+    if (show) s += `<text x="${cx}" y="${H - 4}" text-anchor="middle">${n > 6 ? "’" + String(years[i]).slice(2) : years[i]}</text>`;
+  });
+  return `<svg width="${W}" height="${H}" style="display:block;margin:6px 0" aria-hidden="true">${s}</svg>`;
+}
+
+function stockCard(s) {
+  const n = R.n, i0 = R.i0;
+  let f = -1;
+  for (let k = 0; k < n; k++) if (s.P[i0 + k] > 0) { f = k; break; }
+  const head = `<b>${esc(s.t)}</b> ${esc(s.n)} <span class="note">${esc(s.u)}</span>`;
+  if (f < 0) return head + `<p class="note">No price data in this period.</p>`;
+  const base = s.P[i0 + f], a = new Float64Array(n).fill(NaN);
+  let peak = 0, pk = f, dd = 0, dA = f, dB = f;
+  for (let k = f; k < n; k++) {
+    const p = s.P[i0 + k]; if (!(p > 0)) continue;
+    a[k] = p / base * 100;
+    if (p > peak) { peak = p; pk = k; }
+    if (p / peak - 1 < dd) { dd = p / peak - 1; dA = pk; dB = k; }
+  }
+  const idx = R.whole.map((v, k) => k < f ? NaN : v / R.whole[f] * 100), yrs = (n - 1 - f) / 52.18;
+  return head + miniLine([{a: idx, c: "var(--off)", w: 1.2}, {a, c: "var(--sel)", w: 2}], 446, 140) +
+    `<p>${sw("var(--sel)")}Share price <b>${pct(s.ret)}</b>${yrs >= 1 ? ` (${pct((1 + s.ret) ** (1 / yrs) - 1)} a year)` : ""} from ${fd(D.dates[i0 + f])}${f ? ", when it first traded" : ""}<br>` +
+    `${sw("var(--off)")}Whole ${esc(IDX[st.ix])} ${pct(idx[n-1] / 100 - 1)} over the same weeks</p>` +
+    `<p class="note">Worst fall ${pct(dd)}, from ${fd(D.dates[i0 + dA])} to ${fd(D.dates[i0 + dB])}. Market value now ${usd(s.mc)}.</p>`;
+}
+
+function metricCard(s, k) {
+  if (!MDEF[k]) return stockCard(s);
+  const [title, src, what] = MDEF[k], y0 = D.y0, fy = D.fy;
+  const b = Math.min(fy, +D.dates[R.i1].slice(0, 4)), a = Math.max(y0, Math.min(+D.dates[R.i0].slice(0, 4), b - 2)), years = [];
+  for (let y = a; y <= b; y++) years.push(y);
+  const at = (arr, y) => arr[y - y0] ?? NaN, v = years.map(y => at(s[src], y));
+  const lab = years.map((y, i) =>
+    k === "rg" ? (i && v[i-1] > 0 && ok(v[i]) ? pct(v[i] / v[i-1] - 1) : "") :
+    k === "nm" ? (at(s.rh, y) > 0 && ok(v[i]) ? pct(v[i] / at(s.rh, y)) : "") :
+    !ok(v[i]) ? "" : (v[i] < 0 ? "−$" : "$") + (a => a >= 1e6 ? (a / 1e6).toFixed(1) + "T" : a >= 1e4 ? Math.round(a / 1e3) + "B" : a >= 1e3 ? (a / 1e3).toFixed(1) + "B" : Math.round(a) + "M")(Math.abs(v[i])));
+  const fi = v.findIndex(ok), li = v.length - 1 - [...v].reverse().findIndex(ok);
+  let sum = "";
+  if (fi >= 0 && li > fi) {
+    const A = v[fi], B = v[li];
+    sum = `FY${years[fi]} ${usd(A)}, FY${years[li]} ${usd(B)}` + (A > 0 && B > 0 ? `: ${pct((B / A) ** (1 / (years[li] - years[fi])) - 1)} a year.` : ".");
+  }
+  const now = {pe: `Today: market value ${usd(s.mc)} ÷ FY${fy} net income ${usd(s.niv)} = ${x1(s.pe)}.`,
+    ps: `Today: market value ${usd(s.mc)} ÷ FY${fy} revenue ${usd(s.rev)} = ${x1(s.ps)}.`,
+    fcf: ok(s.oc) ? `FY${fy}: operating cash flow ${usd(s.oc)} minus capital spending ${usd(s.oc - s.fcf)}.` : "",
+    fcfy: `Today: FY${fy} free cash flow ${usd(s.fcf)} ÷ market value ${usd(s.mc)} = ${pct(s.fcfy)}.`}[k] || "";
+  return `<b>${esc(s.t)}</b> ${esc(s.n)}<p class="note">${what}</p><p><b>${title}</b></p>` + miniBars(v, years, lab, 446, 150) +
+    `<p>${sum} ${now}</p>` + (b < +D.dates[R.i0].slice(0, 4) || a > +D.dates[R.i0].slice(0, 4) ? `<p class="note">SEC filings in machine-readable form start in ${y0}, so this can't reach back further.</p>` : "");
+}
+
+function measure() {
+  const mb = $("mb"), h = $("cm")._h;
+  const k0 = br ? D.dates.indexOf(br[0]) - R.i0 : -1, k1 = br ? D.dates.indexOf(br[1]) - R.i0 : -1;
+  if (!h || k0 < 0 || k1 >= R.n || k1 <= k0) { br = null; mb.hidden = true; return; }
+  const yrs = (k1 - k0) / 52.18;
+  mb.innerHTML = `<b>${fdd(br[0])} to ${fdd(br[1])}</b> <span class="note">${k1 - k0} weeks</span><table>` + h.lines.slice().reverse().map(l => {
+    const c = l.a[k1] / l.a[k0] - 1;
+    return `<tr><td><i style="display:inline-block;width:14px;border-top:3px solid ${l.c};vertical-align:middle;margin-right:6px"></i>${esc(l.nm)}</td><td class="num"><b>${pct(c)}</b></td><td class="num note">${yrs >= 1 ? pct((1 + c) ** (1 / yrs) - 1) + " a year" : ""}</td></tr>`;
+  }).join("") + `</table><div class="btns"><button class="btn" data-mz>Zoom to these dates</button><button class="btn" data-mc>Clear</button></div>`;
+  mb.hidden = false;
+  const mid = (h.X(k0) + h.X(k1)) / 2, w = mb.offsetWidth;
+  mb.style.left = Math.max(h.m.l + 4, Math.min(mid - w / 2, h.W - w - 4)) + "px";
+}
+
+function niceTicks(lo, hi, k) {
+  const raw = (hi - lo) / k, m = 10 ** Math.floor(Math.log10(raw)), f = raw / m, s = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * m, o = [];
+  for (let v = Math.ceil(lo / s) * s; v <= hi + 1e-9; v += s) o.push(+v.toFixed(10));
+  return o;
+}
+function logTicks(lo, hi) {
+  const o = [];
+  for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
+    for (const m of [1, 2, 5]) { const v = m * 10 ** e; if (v >= lo && v <= hi) o.push(v); }
+  return o.length >= 3 ? o : niceTicks(lo, hi, 4);
+}
+function xTicks(pw) {
+  const ds = D.dates, i0 = R.i0, n = R.n, yrs = n / 52.18, max = Math.max(2, Math.floor(pw / 58)), o = [];
+  if (yrs > 3) {
+    const step = [1, 2, 5, 10].find(s => yrs / s <= max) || 10;
+    for (let k = 1; k < n; k++) { const y = +ds[i0+k].slice(0,4); if (y !== +ds[i0+k-1].slice(0,4) && y % step === 0) o.push([k, String(y)]); }
+  } else {
+    const step = [1, 2, 3, 6].find(s => yrs * 12 / s <= max) || 6;
+    for (let k = 1; k < n; k++) { const m = +ds[i0+k].slice(5,7); if (m !== +ds[i0+k-1].slice(5,7) && (m - 1) % step === 0) o.push([k, m === 1 ? ds[i0+k].slice(0,4) : MON[m-1]]); }
+  }
+  return o;
+}
+
+function chart(svg, tip, lines, kind) {
+  const W = svg.clientWidth, H = svg.clientHeight;
+  if (!W || !H || !R) return;
+  const n = R.n, lab = kind === "idx" && W >= 520;
+  const m = {l: kind === "idx" ? 50 : 44, r: lab ? 112 : 12, t: 8, b: 26};
+  let lo = Infinity, hi = -Infinity;
+  for (const l of lines) for (const v of l.a) if (ok(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (!ok(lo)) { svg.innerHTML = ""; return; }
+  const log = kind === "idx" && st.log;
+  if (kind === "pct") { lo = 0; hi = Math.min(1, Math.max(hi * 1.15, .02)); }
+  else if (log) { lo /= 1.06; hi *= 1.06; }
+  else { const p = (hi - lo) * .05 || 5; lo = Math.max(0, lo - p); hi += p; }
+  const f = log ? Math.log : v => v, a = f(lo), b = f(hi), pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const X = k => m.l + k / (n - 1) * pw, Y = v => m.t + (1 - (f(v) - a) / (b - a)) * ph;
+  const yt = log ? logTicks(lo, hi) : niceTicks(lo, hi, ph < 140 ? 3 : 5);
+  const fy = kind === "pct" ? v => Math.round(v * 100) + "%" : v => v >= 1e4 ? v / 1e3 + "k" : String(+v.toFixed(2));
+  let s = `<rect x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="none" stroke="#000" stroke-width="1"/>`;
+  for (const v of yt) { const y = Y(v).toFixed(1); s += `<line x1="${m.l-5}" x2="${m.l}" y1="${y}" y2="${y}" stroke="#000"/><text x="${m.l-8}" y="${y}" dy="4.5" text-anchor="end">${fy(v)}</text>`; }
+  for (const [k, t] of xTicks(pw)) { const x = X(k).toFixed(1); s += `<line x1="${x}" x2="${x}" y1="${m.t+ph}" y2="${m.t+ph+5}" stroke="#000"/><text x="${x}" y="${m.t+ph+19}" text-anchor="middle">${t}</text>`; }
+  if (kind === "idx" && 100 > lo && 100 < hi) s += `<line x1="${m.l}" x2="${m.l+pw}" y1="${Y(100)}" y2="${Y(100)}" stroke="#bdbdbd" stroke-dasharray="2 3"/>`;
+  if (svg.id === "cm" && br) {
+    const k0 = D.dates.indexOf(br[0]) - R.i0, k1 = D.dates.indexOf(br[1]) - R.i0;
+    if (k0 >= 0 && k1 < n && k1 > k0) s += `<rect x="${X(k0)}" y="${m.t}" width="${X(k1) - X(k0)}" height="${ph}" fill="var(--sel)" opacity=".09"/><line x1="${X(k0)}" x2="${X(k0)}" y1="${m.t}" y2="${m.t+ph}" stroke="var(--sel)"/><line x1="${X(k1)}" x2="${X(k1)}" y1="${m.t}" y2="${m.t+ph}" stroke="var(--sel)"/>`;
+  }
+  for (const l of lines) {
+    let d = "", pen = false;
+    for (let k = 0; k < n; k++) { const v = l.a[k]; if (ok(v)) { d += (pen ? "L" : "M") + X(k).toFixed(1) + "," + Y(v).toFixed(1); pen = true; } else pen = false; }
+    if (l.fill) s += `<path d="${d}L${X(n-1)},${Y(0)}L${X(0)},${Y(0)}Z" fill="${l.c}" opacity=".12"/>`;
+    s += `<path d="${d}" fill="none" stroke="${l.c}" stroke-width="${l.w}" ${l.d ? `stroke-dasharray="${l.d}"` : ""} stroke-linejoin="round"/>`;
+  }
+  if (lab) {
+    const ends = lines.map(l => ({l, y: Y(l.a[n-1])})).sort((p, q) => p.y - q.y);
+    for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i-1].y < 16) ends[i].y = ends[i-1].y + 16;
+    for (const e of ends) s += `<text x="${m.l+pw+6}" y="${e.y.toFixed(1)}" dy="4.5">${esc(e.l.short)} ${pct(e.l.a[n-1] / 100 - 1)}</text>`;
+  }
+  s += `<g class="hov" style="display:none"><line y1="${m.t}" y2="${m.t+ph}" stroke="#000" stroke-width=".8"/>${lines.map(l => `<circle r="3.5" fill="${l.c}" stroke="#fff" stroke-width="1.5"/>`).join("")}</g>`;
+  svg.innerHTML = s;
+  svg._h = {m, pw, n, X, Y, lines, kind, tip, W};
+}
+
+function hover(svg, e) {
+  const h = svg._h, g = svg.querySelector(".hov");
+  if (!h || !g) return;
+  const k = Math.round((e.clientX - svg.getBoundingClientRect().left - h.m.l) / h.pw * (h.n - 1));
+  if (k < 0 || k >= h.n) { g.style.display = h.tip.style.display = "none"; return; }
+  const x = h.X(k), ln = g.querySelector("line");
+  g.style.display = ""; ln.setAttribute("x1", x); ln.setAttribute("x2", x);
+  g.querySelectorAll("circle").forEach((c, i) => { const v = h.lines[i].a[k]; c.setAttribute("cx", x); c.setAttribute("cy", ok(v) ? h.Y(v) : -99); });
+  h.tip.innerHTML = `<b>Week ending ${fdd(D.dates[R.i0 + k])}</b><br>` + h.lines.map(l =>
+    `<i style="border-color:${l.c}"></i>${esc(l.nm)}: ${h.kind === "pct" ? shr(l.a[k]) : (ok(l.a[k]) ? l.a[k].toFixed(0) : "–") + " (" + pct(l.a[k] / 100 - 1) + ")"}`).join("<br>");
+  h.tip.style.display = "block";
+  const tw = h.tip.offsetWidth;
+  h.tip.style.left = (x + 12 + tw > h.W ? Math.max(0, x - 12 - tw) : x + 12) + "px";
+  h.tip.style.top = h.m.t + 4 + "px";
+}
+
+function drawMain() {
+  if (!R) return;
+  const all = R.sel.length === R.U.length, L = [];
+  if (R.offL) L.push({id: "off", a: R.offL, c: "var(--off)", w: 1.5, d: "5 4", nm: "Official index", short: "Official"});
+  if (!all && R.selL) L.push({id: "all", a: R.whole, c: "var(--all)", w: 1.5, nm: "Whole index, today's members", short: "Whole"});
+  if (R.restL) L.push({id: "rest", a: R.restL, c: "var(--rest)", w: 1.5, nm: "Everything else", short: "Rest"});
+  if (all) L.push({id: "sel", a: R.whole, c: "var(--sel)", w: 2.5, nm: "Whole index, today's members", short: "Whole"});
+  else if (R.selL) L.push({id: "sel", a: R.selL, c: "var(--sel)", w: 2.5, nm: "Your selection", short: "Selection"});
+  for (const b of R.bk) if (b.L) L.push({id: "b:" + b.name, a: b.L, c: b.c, w: 2, nm: b.name, short: b.name.length > 13 ? b.name.slice(0, 12) + "…" : b.name});
+  const hide = new Set(st.hide), shown = L.filter(l => !hide.has(l.id));
+  $("leg").innerHTML = L.map(l => `<button class="${hide.has(l.id) ? "off" : ""}" data-lid="${esc(l.id)}" aria-pressed="${!hide.has(l.id)}" title="Show or hide this line"><i style="border-color:${l.c};${l.d ? "border-top-style:dashed" : ""}"></i>${esc(l.nm)}</button>`).join("");
+  chart($("cm"), $("tm"), shown.length ? shown : L.slice(-1), "idx");
+  measure();
+}
+function drawW() {
+  if (!R) return;
+  chart($("cw"), $("tw"), [{a: R.wS, c: "var(--sel)", w: 2, fill: 1, nm: "Your selection's share"}], "pct");
+  $("h-w").textContent = R.sel.length === R.U.length ? "Your selection is the whole index" :
+    `Your selection went from ${shr(R.wS[0])} to ${shr(R.wS[R.n-1])} of the index's market value`;
+}
+
+function table() {
+  const bySec = new Map();
+  for (const [u, x] of R.ind) { if (!bySec.has(x.sec)) bySec.set(x.sec, []); bySec.get(x.sec).push(u); }
+  if (!["sel", "all"].includes(st.scope) && !R.ind.has(st.scope)) st.scope = "sel";
+  $("scope").innerHTML = `<option value="sel">Your selection (${R.sel.length})</option><option value="all">Whole index (${R.U.length})</option>` +
+    [...bySec].sort().map(([s, us]) => `<optgroup label="${esc(s)}">${us.sort().map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join("")}</optgroup>`).join("");
+  $("scope").value = st.scope;
+  const q = st.q.trim().toLowerCase(), k = st.sort, dir = st.dir;
+  let rows = st.scope === "sel" ? R.sel : st.scope === "all" ? R.U : R.U.filter(s => s.u === st.scope);
+  if (q) rows = rows.filter(s => (s.t + " " + s.a.join(" ") + " " + s.n).toLowerCase().includes(q));
+  rows = rows.slice().sort((p, r) => { const x = p[k], y = r[k]; if (typeof x === "string") return dir * x.localeCompare(y); const a = !ok(x), b = !ok(y); return a || b ? a - b : dir * (x - y); });
+  $("th").innerHTML = `<th>In</th>` + COLS.map(([c, l, nm]) => `<th class="${nm ? "num" : ""}"><button data-sort="${c}">${c === "rev" ? l + " FY" + D.fy : l}${st.sort === c ? (st.dir < 0 ? " ▾" : " ▴") : ""}</button></th>`).join("");
+  $("tb").innerHTML = (st.more ? rows : rows.slice(0, 60)).map(s => `<tr class="${s.inSel ? "" : "out"}" data-t="${esc(s.t)}"><td style="white-space:nowrap"><input type="checkbox" data-x="${esc(s.t)}" ${R.isEx(s) ? "" : "checked"} aria-label="Include ${esc(s.t)}"><button class="plus" data-add="${esc(s.t)}" aria-label="Add ${esc(s.t)} to the basket ticker box" title="Add to basket">+</button></td>` +
+    COLS.map(([c, , nm]) => nm ? `<td class="num" data-k="${c}">${FMT[c](s[c])}</td>` : `<td${c === "t" ? ' class="tk"' : ""}>${esc(s[c])}</td>`).join("") + `</tr>`).join("") ||
+    `<tr><td colspan="${COLS.length + 1}">No companies match.</td></tr>`;
+  $("more").hidden = rows.length <= 60;
+  $("more").textContent = st.more ? "Show the first 60" : `Show all ${rows.length}`;
+  $("cnt").textContent = `${rows.length} companies. Grey rows are outside your selection; untick a box to leave that company out. Point at a company to see its share price over the period, or at a number to see it year by year.`;
+}
+
+function baskets() {
+  $("bkl").innerHTML = R.bk.map((b, i) => `<div class="bkr">${sw(b.c)}<span><b>${esc(b.name)}</b> <span class="note">${b.mem.length} ${b.mem.length === 1 ? "company" : "companies"}: ${esc(b.mem.slice(0, 8).map(s => s.t).join(", "))}${b.mem.length > 8 ? "…" : ""}</span></span><span class="num">${b.L ? pct(b.L[R.n-1] / 100 - 1) : "–"}</span><button class="btn" data-bkdel="${i}">Remove</button></div>`).join("");
+  $("bkgo").disabled = $("bksel").disabled = st.bk.length >= BKC.length;
+}
+
+function addBasket(name, ticks) {
+  if (st.bk.length >= BKC.length) { $("bkmsg").textContent = "Three baskets at most, so every line keeps a distinct colour. Remove one first."; return; }
+  const found = ticks.filter(t => TK.has(t) || AL.has(t)), miss = ticks.filter(t => !TK.has(t) && !AL.has(t));
+  if (!found.length) { $("bkmsg").textContent = miss.length ? `Not in the data: ${miss.join(", ")}.` : "Type some tickers first."; return; }
+  const used = new Set(st.bk.map(b => b.c));
+  let nm = (name || found.slice(0, 3).join(", ") + (found.length > 3 ? "…" : "")).slice(0, 60);
+  while (st.bk.some(b => b.name === nm)) nm += " (2)";
+  st.bk.push({name: nm, t: found, c: BKC.find(c => !used.has(c))});
+  $("bkmsg").textContent = miss.length ? `Added. Not in the data: ${miss.join(", ")}.` : "Added. Drag across the chart to compare any stretch of time.";
+  render();
+}
+
+function render() {
+  R = compute(); save();
+  const ds = D.dates;
+  $("a").value = ds[R.i0]; $("b").value = ds[R.i1];
+  for (const b of $("w").children) b.setAttribute("aria-pressed", String(b.dataset.w === st.w));
+  if (document.activeElement !== $("topk")) $("topk").value = st.topn > 30 ? "" : st.topn;
+  $("topn").value = st.topn;
+  $("h-main").textContent = `Index level, ${fd(ds[R.i0])} = 100`;
+  heads(); tree(); drawMain(); drawW(); table(); baskets();
+}
+
+function init() {
+  const ds = D.dates;
+  $("a").min = $("b").min = ds[0]; $("a").max = $("b").max = ds[ds.length-1];
+  $("rank").innerHTML = Object.entries(RANK).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join("");
+  $("ix").value = st.ix; $("rank").value = st.rank; $("grp").value = st.grp; $("log").checked = st.log; $("ex").value = st.ex.join(", "); $("q").value = st.q;
+  for (const el of document.querySelectorAll(".fy")) el.textContent = D.fy;
+  if (D.check) $("surv").insertAdjacentText("beforeend", ` For scale: rebuilt this way, the S&P 500 rose ${mag(D.check.rebuilt)} from ${fd(ds[0])}, while the real index rose ${mag(D.check.real)}.`);
+  $("asof").textContent = `Prices to the week ending ${fdd(D.asof)}. Rebuild the data with build.py in the project folder.`;
+
+  $("ix").onchange = e => { st.ix = e.target.value; render(); };
+  $("w").onclick = e => { const b = e.target.closest("[data-w]"); if (b) { st.w = b.dataset.w; render(); } };
+  $("pre").onclick = e => {
+    const b = e.target.closest("[data-y]"); if (!b) return;
+    const last = ds[ds.length-1], y = +b.dataset.y;
+    st.b = ""; st.a = y > 50 ? "" : (+last.slice(0,4) - y) + last.slice(4); render();
+  };
+  $("a").onchange = e => { if (e.target.value) { st.a = e.target.value; render(); } };
+  $("b").onchange = e => { if (e.target.value) { st.b = e.target.value >= ds[ds.length-1] ? "" : e.target.value; render(); } };
+  $("rank").onchange = e => { st.rank = e.target.value; if (st.topn > 30) st.topn = 5; render(); };
+  $("grp").onchange = e => { st.grp = e.target.value; render(); };
+  $("topn").oninput = e => { st.topn = +e.target.value; schedule(); };
+  $("topk").oninput = e => { const v = parseInt(e.target.value, 10); st.topn = v >= 1 ? Math.min(30, v) : 31; schedule(); };
+  $("leg").onclick = e => { const b = e.target.closest("[data-lid]"); if (!b) return; const id = b.dataset.lid; st.hide = st.hide.includes(id) ? st.hide.filter(x => x !== id) : [...st.hide, id]; save(); drawMain(); };
+  const tickList = v => [...new Set(v.toUpperCase().split(/[\s,;]+/).filter(Boolean))];
+  $("bkgo").onclick = () => { addBasket($("bkn").value.trim(), tickList($("bkt").value)); if (/^Added/.test($("bkmsg").textContent)) $("bkn").value = $("bkt").value = ""; };
+  $("bkt").onkeydown = e => { if (e.key === "Enter") $("bkgo").click(); };
+  $("bksel").onclick = () => R.sel.length ? addBasket(describe(IDX[st.ix]).replace(/,$/, ""), R.sel.map(s => s.t)) : ($("bkmsg").textContent = "Nothing is selected.");
+  $("bkl").onclick = e => { const b = e.target.closest("[data-bkdel]"); if (b) { st.bk.splice(+b.dataset.bkdel, 1); render(); } };
+  $("ex").oninput = () => { clearTimeout(timer); timer = setTimeout(() => { st.ex = [...new Set($("ex").value.toUpperCase().split(/[\s,;]+/).filter(Boolean))]; render(); }, 350); };
+  $("mag7").onclick = () => { st.ex = [...new Set([...st.ex, ...MAG7])]; $("ex").value = st.ex.join(", "); render(); };
+  $("clr").onclick = () => { st.ex = []; $("ex").value = ""; render(); };
+  $("log").onchange = e => { st.log = e.target.checked; render(); };
+  $("tree").addEventListener("click", e => {
+    const t = e.target.closest("[data-tog],[data-osec],[data-ou]"); if (!t) return;
+    const inds = [...R.ind.entries()];
+    if (t.dataset.tog != null) { const s = t.dataset.tog; st.shut = st.shut.includes(s) ? st.shut.filter(x => x !== s) : [...st.shut, s]; save(); tree(); return; }
+    st.off = t.dataset.osec != null ? inds.filter(([, x]) => x.sec !== t.dataset.osec).map(([u]) => u) : inds.filter(([u]) => u !== t.dataset.ou).map(([u]) => u);
+    render();
+  });
+  $("tree").addEventListener("change", e => {
+    const c = e.target, off = new Set(st.off);
+    if (c.dataset.u != null) c.checked ? off.delete(c.dataset.u) : off.add(c.dataset.u);
+    else if (c.dataset.sec != null) for (const [u, x] of R.ind) if (x.sec === c.dataset.sec) c.checked ? off.delete(u) : off.add(u);
+    st.off = [...off]; render();
+  });
+  for (const b of document.querySelectorAll("[data-all]")) b.onclick = () => {
+    const inds = [...R.ind.keys()], off = new Set(st.off);
+    st.off = b.dataset.all === "1" ? [] : b.dataset.all === "0" ? inds : inds.filter(u => !off.has(u));
+    render();
+  };
+  $("fold").onclick = () => { st.shut = st.shut.length ? [] : [...R.sec.keys()]; save(); tree(); };
+  $("scope").onchange = e => { st.scope = e.target.value; st.more = false; save(); table(); };
+  $("q").oninput = e => { st.q = e.target.value; save(); table(); };
+  $("th").onclick = e => {
+    const b = e.target.closest("[data-sort]"); if (!b) return;
+    const k = b.dataset.sort;
+    st.dir = st.sort === k ? -st.dir : (["t", "n", "u"].includes(k) ? 1 : -1); st.sort = k; save(); table();
+  };
+  $("tb").onclick = e => { const b = e.target.closest("[data-add]"); if (!b) return; const cur = tickList($("bkt").value); if (!cur.includes(b.dataset.add)) $("bkt").value = [...cur, b.dataset.add].join(", "); $("bkmsg").textContent = `${b.dataset.add} added to the ticker box. Click "Add line" when the basket is ready.`; };
+  $("tb").onchange = e => {
+    const t = e.target.dataset.x; if (t == null) return;
+    const s = S.find(x => x.t === t), names = [s.t, ...s.a];
+    st.ex = e.target.checked ? st.ex.filter(x => !names.includes(x)) : [...st.ex, s.t];
+    $("ex").value = st.ex.join(", "); render();
+  };
+  $("more").onclick = () => { st.more = !st.more; table(); };
+  $("tb").addEventListener("pointerover", e => {
+    const td = e.target.closest("td"); if (e.pointerType === "touch" || !td || td === lastCell) return;
+    lastCell = td;
+    const s = TK.get(td.parentElement.dataset.t), c = $("card");
+    if (!s || td.querySelector("input,button")) { card(null); return; }
+    c.innerHTML = td.dataset.k ? metricCard(s, td.dataset.k) : stockCard(s);
+    c.classList.add("wide"); place(c, td.getBoundingClientRect());
+  });
+  $("tb").addEventListener("pointerleave", () => { lastCell = null; card(null); });
+  const tr = $("tree");
+  tr.addEventListener("pointerover", e => { const row = e.target.closest(".r"); if (e.pointerType !== "touch" && row !== lastRow) { lastRow = row; card(row); } });
+  tr.addEventListener("pointerleave", () => { lastRow = null; card(null); });
+  tr.addEventListener("scroll", () => { lastRow = null; card(null); });
+  addEventListener("scroll", () => card(null), {passive: true});
+  const cm = $("cm"), kAt = e => { const h = cm._h; return Math.max(0, Math.min(h.n - 1, Math.round((e.clientX - cm.getBoundingClientRect().left - h.m.l) / h.pw * (h.n - 1)))); };
+  cm.addEventListener("pointerdown", e => { if (!cm._h || e.button) return; drag = kAt(e); cm.setPointerCapture(e.pointerId); });
+  cm.addEventListener("pointermove", e => {
+    if (drag == null) return;
+    const k = kAt(e); if (k === drag) return;
+    const [p, q] = k < drag ? [k, drag] : [drag, k];
+    br = [D.dates[R.i0 + p], D.dates[R.i0 + q]]; drawMain(); hover(cm, e);
+  });
+  cm.addEventListener("pointerup", e => { if (drag != null && kAt(e) === drag) { br = null; drawMain(); } drag = null; });
+  cm.addEventListener("pointercancel", () => { drag = null; });
+  $("mb").onclick = e => {
+    if (e.target.closest("[data-mz]")) { st.a = br[0]; st.b = br[1] >= D.dates[D.dates.length-1] ? "" : br[1]; br = null; render(); }
+    else if (e.target.closest("[data-mc]")) { br = null; drawMain(); }
+  };
+  addEventListener("keydown", e => { if (e.key === "Escape") { br = null; drawMain(); card(null); } });
+  const ro = new ResizeObserver(() => { drawMain(); drawW(); });
+  for (const s of [$("cm"), $("cw")]) {
+    ro.observe(s);
+    s.addEventListener("pointermove", e => hover(s, e));
+    s.addEventListener("pointerleave", () => { const g = s.querySelector(".hov"); if (g) g.style.display = "none"; if (s._h) s._h.tip.style.display = "none"; });
+  }
+  render();
+}
+
+load().catch(e => { $("head").textContent = "Couldn't load the price data"; $("load").textContent = String(e.message || e); });
+}
+</script>
+</body>
+</html>
